@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { noPageScroll, PLATFORMS } from "../tests/design/checks";
 
 /**
  * The project pages on the fixtures, with CONSOLE_NOW=2026-11-22T12:00:00Z.
@@ -305,14 +306,6 @@ async function expectSwitch(page: Page, path: string, current: string) {
 }
 
 const tiles = (page: Page) => page.locator(".summary .tile");
-
-async function expectNoPageScroll(page: Page) {
-  const widths = await page.evaluate(() => ({
-    scroll: document.documentElement.scrollWidth,
-    client: document.documentElement.clientWidth,
-  }));
-  expect(widths.scroll).toBeLessThanOrEqual(widths.client);
-}
 
 const foldButton = (page: Page, name: string): Locator =>
   page.getByRole("button", { name, exact: true });
@@ -668,17 +661,14 @@ for (const [name, path] of [
   ["project-no-repository", "/projects/no-repo"],
   ["project-not-found", "/projects/vanoostrum/unknown"],
 ] as const)
-  for (const [platform, viewport] of [
-    ["desktop", { width: 1280, height: 800 }],
-    ["mobile", { width: 390, height: 844 }],
-  ] as const)
+  for (const { name: platform, width, height } of PLATFORMS)
     test(`${name} fits the ${platform} width with no page scroll`, async ({
       page,
     }) => {
-      await page.setViewportSize(viewport);
+      await page.setViewportSize({ width, height });
       await page.goto(path);
       await expect(page.locator("main .panel")).toBeVisible();
-      await expectNoPageScroll(page);
+      expect(await noPageScroll(page, name)).toEqual([]);
       if (name !== "project-not-found") {
         const overflow = await page
           .locator(".panel")

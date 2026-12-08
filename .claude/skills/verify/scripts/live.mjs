@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
+import { PLATFORMS } from "../../../../tests/design/checks.ts";
 
 const [base, evidence] = process.argv.slice(2);
 const BUCKET = "gs://craft-transcripts/";
@@ -37,7 +38,8 @@ say(
 );
 
 const browser = await chromium.launch();
-const tab = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const { width, height } = PLATFORMS.find((p) => p.name === "desktop");
+const tab = await browser.newPage({ viewport: { width, height } });
 const response = await tab.goto(base);
 say(`GET / -> ${response.status()}`);
 const error = await tab.locator("main .notice.error").allTextContents();
@@ -109,14 +111,15 @@ if (versionsResponse.status() !== 200)
 const sessions = new Map();
 for (const path of new Set([...before, ...after])) {
   if (skipped.includes(path)) continue;
+  // A gcloud failure, such as an expired credential, stops the step with its own error.
+  const text = execFileSync("gcloud", ["storage", "cat", BUCKET + path], {
+    encoding: "utf8",
+  });
   try {
-    const json = JSON.parse(
-      execFileSync("gcloud", ["storage", "cat", BUCKET + path], {
-        encoding: "utf8",
-      }),
-    );
+    const json = JSON.parse(text);
     sessions.set(path, { repo: json.repo, tickets: json.tickets });
-  } catch {
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
     failures.push(
       `${path} does not parse, but the page does not list it as skipped`,
     );

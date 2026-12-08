@@ -4,10 +4,11 @@
 // no segments, so /versions shows its empty line in the default state. Needs a built app (`pnpm build`).
 // Usage: node states.mjs <evidence dir>
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { join } from "node:path";
 import { chromium } from "@playwright/test";
-import { FONT_FACES } from "./fonts.mjs";
+import { noPageScroll, PLATFORMS } from "../../../../tests/design/checks.ts";
+import { openGalleryPage } from "../../../../tests/design/gallery.ts";
+import { readAtLines } from "./page-checks.mjs";
 import {
   LiveStub,
   scenario,
@@ -16,10 +17,6 @@ import {
 } from "../../../../e2e/live-stub.ts";
 
 const [evidence] = process.argv.slice(2);
-const PLATFORMS = {
-  desktop: { width: 1280, height: 800 },
-  mobile: { width: 390, height: 844 },
-};
 
 const sessions = [
   session("vanoostrum/nap-time", "n1", ["NAP-1", "NAP-2"]),
@@ -122,8 +119,9 @@ try {
         const dir = join(evidence, `${feature}-${state}`);
         mkdirSync(dir, { recursive: true });
         const log = [];
-        for (const [platform, viewport] of Object.entries(PLATFORMS)) {
-          const tab = await browser.newPage({ viewport });
+        for (const { name: platform, width, height } of PLATFORMS) {
+          const where = `${path} ${state} on ${platform}`;
+          const tab = await browser.newPage({ viewport: { width, height } });
           const response = await tab.goto(`${app.url}${path}`);
           log.push(
             `GET ${path} (${state}, ${platform}) -> ${response.status()}`,
@@ -131,31 +129,14 @@ try {
           const main = (await tab.locator("main").innerText()).trim();
           log.push(`main text:\n${main}`);
           if ((await tab.locator(check).count()) !== 1)
-            failures.push(`${path} ${state} on ${platform}: no ${check}`);
-          if (
-            (await tab.locator(".read-at").count()) > 0 ||
-            main.includes("Read at")
-          )
-            failures.push(
-              `${path} ${state} on ${platform}: has a "Read at" line`,
-            );
-          const scroll = await tab.evaluate(
-            () =>
-              document.documentElement.scrollWidth -
-              document.documentElement.clientWidth,
-          );
-          if (scroll > 0)
-            failures.push(`${path} ${state} scrolls sideways on ${platform}`);
+            failures.push(`${where}: no ${check}`);
+          failures.push(...(await readAtLines(tab, where)).failures);
+          failures.push(...(await noPageScroll(tab, where)));
           await tab.screenshot({
             path: join(dir, `app_${feature}_${state}_${platform}.png`),
             fullPage: true,
           });
-          await tab.goto(
-            pathToFileURL(resolve(`design/pages/${feature}/${gallery}.html`))
-              .href,
-          );
-          await tab.addStyleTag({ content: FONT_FACES });
-          await tab.evaluate(() => document.fonts.ready);
+          await openGalleryPage(tab, `design/pages/${feature}/${gallery}.html`);
           await tab.screenshot({
             path: join(dir, `gallery_${feature}_${gallery}_${platform}.png`),
             fullPage: true,

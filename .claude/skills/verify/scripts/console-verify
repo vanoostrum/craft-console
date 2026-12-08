@@ -6,9 +6,26 @@ cd "$(git rev-parse --show-toplevel)"
 run="${CONSOLE_VERIFY_RUN:?set CONSOLE_VERIFY_RUN to a run id, such as \$(date +%Y%m%d-%H%M%S)}"
 state=".verify/$run"
 here=".claude/skills/verify/scripts"
+# The fixed clock of the fixtures: the app gets it in launch, drive.mjs in drive.
+now="2026-11-22T12:00:00Z"
 
 free_port() {
   node -e 'const s=require("net").createServer();s.listen(0,()=>{console.log(s.address().port);s.close()})'
+}
+
+# wait_for_health <port> <pid> <log>: wait up to 60 seconds for ok from
+# /api/health, and stop early when the process exits. On failure, print the
+# server log to stderr and exit 1.
+wait_for_health() {
+  local port="$1" pid="$2" log="$3"
+  for _ in $(seq 1 60); do
+    [[ "$(curl -fsS "http://127.0.0.1:$port/api/health" 2>/dev/null)" == ok ]] && return 0
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 1
+  done
+  echo "the app did not answer /api/health with ok in 60 seconds, or its process stopped" >&2
+  cat "$log" >&2
+  exit 1
 }
 
 case "${1:-}" in
@@ -22,23 +39,15 @@ case "${1:-}" in
     pnpm build
     port="${CONSOLE_VERIFY_PORT:-$(free_port)}"
     echo "$port" > "$state/port"
-    CONSOLE_DATA=fixtures CONSOLE_NOW=2026-11-22T12:00:00Z PORT="$port" setsid pnpm start > "$state/server.log" 2>&1 &
+    # An empty CONSOLE_MAX_PLAN_EUR is the default price, which drive expects.
+    CONSOLE_DATA=fixtures CONSOLE_NOW="$now" CONSOLE_MAX_PLAN_EUR= PORT="$port" setsid pnpm start > "$state/server.log" 2>&1 &
     echo $! > "$state/pid"
-    for _ in $(seq 1 60); do
-      if [[ "$(curl -fsS "http://127.0.0.1:$port/api/health" 2>/dev/null)" == ok ]]; then
-        echo "ready: http://127.0.0.1:$port run=$run"
-        exit 0
-      fi
-      kill -0 "$(cat "$state/pid")" 2>/dev/null || break
-      sleep 1
-    done
-    echo "the app did not answer /api/health with ok in 60 seconds" >&2
-    cat "$state/server.log" >&2
-    exit 1
+    wait_for_health "$port" "$(cat "$state/pid")" "$state/server.log"
+    echo "ready: http://127.0.0.1:$port run=$run"
     ;;
   drive)
     port="$(cat "$state/port")"
-    node "$here/drive.mjs" "http://127.0.0.1:$port" "$state/evidence"
+    CONSOLE_NOW="$now" node "$here/drive.mjs" "http://127.0.0.1:$port" "$state/evidence"
     node "$here/states.mjs" "$state/evidence"
     ;;
   live)
@@ -48,10 +57,7 @@ case "${1:-}" in
     CONSOLE_DATA=live NODE_USE_ENV_PROXY=1 PORT="$port" setsid pnpm start > "$state/live-server.log" 2>&1 &
     pid=$!
     trap 'kill -- -"$pid" 2>/dev/null || true' EXIT
-    for _ in $(seq 1 60); do
-      [[ "$(curl -fsS "http://127.0.0.1:$port/api/health" 2>/dev/null)" == ok ]] && break
-      sleep 1
-    done
+    wait_for_health "$port" "$pid" "$state/live-server.log"
     NODE_USE_ENV_PROXY=1 node "$here/live.mjs" "http://127.0.0.1:$port" "$state/evidence"
     ;;
   cleanup)
