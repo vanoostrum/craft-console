@@ -597,8 +597,6 @@ const toolGaps = (found: Tools) => {
   return gaps;
 };
 
-// One `Not measured:` line per metric that a missing tool or a failed run leaves out. A metric that
-// one tree could not measure is dropped from every tree, so no row compares a value with nothing.
 // The reasons each tree could not measure `metric`, as `<reason> at <tree> and <tree>`.
 const runGaps = (metric: Metric, trees: Record<string, Tree>) => {
   const failed = new Map<string, string[]>();
@@ -615,6 +613,8 @@ const dropMetric = (metric: Metric, trees: Record<string, Tree>) => {
       if (row.startsWith(`${metric}\t`)) tree.values.delete(row);
 };
 
+// One `Not measured:` line per metric that a missing tool or a failed run leaves out. A metric that
+// one tree could not measure is dropped from every tree, so no row compares a value with nothing.
 const notMeasured = (found: Tools, trees: Record<string, Tree>) => {
   const lines: string[] = [];
   const gaps = toolGaps(found);
