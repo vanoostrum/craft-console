@@ -1,4 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import {
+  expectNoReadAt,
+  expectShadeSwitch,
+  expectTopBar,
+  MISSING_COST_NOTE,
+} from "./page-frame";
 
 // The Craft versions page on the fixtures, with CONSOLE_NOW=2026-11-22T12:00:00Z.
 
@@ -20,9 +26,6 @@ const COLUMNS = [
 
 const NOTE =
   'A phase counts toward the craft version that ran it. A cell is the average over the tickets that had that phase on that version, and "cost a ticket" is the sum of the cells. Work that names no ticket is left out. Craft time averages only over the tickets with time data. Sessions without a known craft version are under "Unknown version" and are not compared.';
-
-const MISSING =
-  "* Some cost is missing: claude-opus-6 is not in the price table. Its tokens are left out of the cost.";
 
 /** A phase cell: cost, craft time (null: none), the cost class, the craft time class. Null: `·`. */
 type Cell = [string, string | null, string | null, string | null] | null;
@@ -176,10 +179,7 @@ async function expectGrid(page: Page, shade: "cost" | "time") {
 
 async function expectFrame(page: Page, shade: "cost" | "time") {
   await expect(page).toHaveTitle("Craft versions · Craft Console");
-  const tabs = page.getByRole("navigation", { name: "Main" });
-  await expect(tabs.locator('[aria-current="page"]')).toHaveText(
-    "Craft versions",
-  );
+  await expectTopBar(page, "Craft versions");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     `Craft versions / average per ticket, all projects · each cell: cost, then craft working time · shade = ${shade === "cost" ? "cost" : "craft time"}`,
   );
@@ -187,21 +187,14 @@ async function expectFrame(page: Page, shade: "cost" | "time") {
   await expect(
     page.getByRole("link", { name: "Craft releases" }),
   ).toHaveAttribute("href", RELEASES);
-  const toggle = page.getByRole("group", { name: "Shade by" });
-  await expect(toggle.getByRole("link", { name: "€ cost" })).toHaveAttribute(
-    "href",
+  await expectShadeSwitch(
+    page,
     "/versions",
-  );
-  await expect(
-    toggle.getByRole("link", { name: "craft time" }),
-  ).toHaveAttribute("href", "/versions?shade=time");
-  await expect(toggle.locator('[aria-current="true"]')).toHaveText(
     shade === "cost" ? "€ cost" : "craft time",
   );
   await expect(page.getByText("Back to Projects")).toHaveCount(0);
-  await expect(page.locator(".read-at")).toHaveCount(0);
-  await expect(page.locator("body")).not.toContainText("Read at");
-  await expect(page.locator("p.note")).toHaveText([NOTE, MISSING]);
+  await expectNoReadAt(page);
+  await expect(page.locator("p.note")).toHaveText([NOTE, MISSING_COST_NOTE]);
 }
 
 test("/versions shows each craft version, newest first, with Unknown version last, shaded by cost", async ({
@@ -221,12 +214,6 @@ test("the Shade by switch shades the grid by craft time and back", async ({
   await expect(page).toHaveURL(/\/versions\?shade=time$/);
   await expectFrame(page, "time");
   await expectGrid(page, "time");
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Projects" })
-    .click();
-  await expect(page).toHaveURL(/\/$/);
-  await page.goto("/versions?shade=time");
   await toggle.getByRole("link", { name: "€ cost" }).click();
   await expect(page).toHaveURL(/\/versions$/);
   await expectFrame(page, "cost");
@@ -242,12 +229,10 @@ for (const query of ["?shade=TIME", "?shade=", "?shade=cost", "?shade=x"])
 
 test("the tabs go to the pages with no shade", async ({ page }) => {
   await page.goto("/versions?shade=time");
-  const tabs = page.getByRole("navigation", { name: "Main" });
-  await expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute(
-    "href",
-    "/",
-  );
-  await expect(
-    tabs.getByRole("link", { name: "Craft versions" }),
-  ).toHaveAttribute("href", "/versions");
+  await expectTopBar(page, "Craft versions");
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Projects" })
+    .click();
+  await expect(page).toHaveURL(/\/$/);
 });

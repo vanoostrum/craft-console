@@ -14,6 +14,7 @@ import {
   scenario,
   session,
   startLiveApp,
+  withUnreadable,
 } from "../../../../e2e/live-stub.ts";
 
 const [evidence] = process.argv.slice(2);
@@ -84,11 +85,10 @@ const STATES = [
   },
   {
     state: "skipped-files",
-    scenario: {
-      ...normal,
-      pages: [[...normal.pages[0], ...bad]],
-      files: { ...normal.files, [bad[0]]: "{", [bad[1]]: '{"repo": 1}' },
-    },
+    scenario: withUnreadable(normal, {
+      [bad[0]]: "{",
+      [bad[1]]: '{"repo": 1}',
+    }),
     pages: [
       {
         feature: "projects",
@@ -112,7 +112,7 @@ const browser = await chromium.launch();
 const failures = [];
 try {
   for (const { state, scenario: answers, pages } of STATES) {
-    stub.scenario = answers;
+    stub.answer(answers);
     const app = await startLiveApp(stub);
     try {
       for (const { feature, path, gallery, check } of pages) {

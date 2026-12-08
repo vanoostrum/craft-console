@@ -4,7 +4,7 @@ import {
   scenario,
   session,
   startLiveApp,
-  type App,
+  withUnreadable,
   type Scenario,
 } from "../../e2e/live-stub";
 import { onePrimary, pageChecks, PLATFORMS } from "./checks";
@@ -13,8 +13,6 @@ import { onePrimary, pageChecks, PLATFORMS } from "./checks";
 // stub, in the states the fixtures cannot reach: empty, error, and skipped
 // files. These match design/pages/projects/ and design/pages/craft-versions/
 // empty.html, error.html, and skipped-files.html.
-
-test.describe.configure({ mode: "serial" });
 
 const GOOD = scenario(
   [
@@ -30,38 +28,33 @@ const STATES: { name: string; scenario: Scenario; expect: string }[] = [
   { name: "error", scenario: { ...GOOD, listStatus: 403 }, expect: ".notice.error" },
   {
     name: "skipped-files",
-    scenario: {
-      ...GOOD,
-      pages: [[...GOOD.pages[0], BAD]],
-      files: { ...GOOD.files, [BAD]: "not json" },
-    },
+    scenario: withUnreadable(GOOD, { [BAD]: "not json" }),
     expect: ".notice",
   },
 ];
 
-const stub = new LiveStub();
-let app: App | undefined;
-
-test.beforeAll(() => stub.start());
-test.afterAll(() => stub.stop());
-test.afterEach(() => {
-  app?.stop();
-  app = undefined;
-});
-
 for (const state of STATES)
   test(`/ and /versions in the ${state.name} state`, async ({ page }) => {
-    stub.scenario = state.scenario;
-    app = await startLiveApp(stub);
-    for (const route of ["/", "/versions"])
-      for (const platform of PLATFORMS) {
-        await page.setViewportSize(platform);
-        await page.goto(app.url + route);
-        await expect(page.locator(state.expect).first()).toBeVisible();
-        const where = `${route} (live, ${state.name})`;
-        expect([
-          ...(await pageChecks(page, where)),
-          ...(await onePrimary(page, where)),
-        ]).toEqual([]);
+    const stub = new LiveStub(state.scenario);
+    await stub.start();
+    try {
+      const app = await startLiveApp(stub);
+      try {
+        for (const route of ["/", "/versions"])
+          for (const platform of PLATFORMS) {
+            await page.setViewportSize(platform);
+            await page.goto(app.url + route);
+            await expect(page.locator(state.expect).first()).toBeVisible();
+            const where = `${route} (live, ${state.name})`;
+            expect([
+              ...(await pageChecks(page, where)),
+              ...(await onePrimary(page, where)),
+            ]).toEqual([]);
+          }
+      } finally {
+        app.stop();
       }
+    } finally {
+      await stub.stop();
+    }
   });

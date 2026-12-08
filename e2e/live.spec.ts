@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
 import {
   freePort,
   LiveStub,
@@ -6,13 +6,14 @@ import {
   session,
   startLiveApp,
   ticket,
+  withUnreadable,
   type App,
 } from "./live-stub";
+import { expectNoReadAt } from "./page-frame";
 
 // The Projects page on CONSOLE_DATA=live, against a local stub of the bucket
-// and Linear. Each test starts its own app, so each starts with no cached read.
-
-test.describe.configure({ mode: "serial" });
+// and Linear. Each test gets its own stub and starts its own app, so each
+// starts with no cached read and no request of another test.
 
 const NO_NUMBERS =
   "The page shows no numbers until the transcript bucket and Linear can both be read.";
@@ -47,24 +48,28 @@ const DEFAULT_ROWS = [
   ["No repository", "1", "0"],
 ];
 
-const stub = new LiveStub();
-let app: App | undefined;
-
-test.beforeAll(() => stub.start());
-test.afterAll(() => stub.stop());
-test.beforeEach(() => {
-  stub.seen = [];
-  stub.scenario = DEFAULT;
+const test = base.extend<{
+  /** A stub that answers from DEFAULT until the test calls `stub.answer()`. */
+  stub: LiveStub;
+  /** Start the app against the stub. The fixture stops every app it started. */
+  start: (env?: Record<string, string>) => Promise<App>;
+}>({
+  stub: async ({}, provide) => {
+    const stub = new LiveStub(DEFAULT);
+    await stub.start();
+    await provide(stub);
+    await stub.stop();
+  },
+  start: async ({ stub }, provide) => {
+    const apps: App[] = [];
+    await provide(async (env = {}) => {
+      const app = await startLiveApp(stub, env);
+      apps.push(app);
+      return app;
+    });
+    for (const app of apps) app.stop();
+  },
 });
-test.afterEach(() => {
-  app?.stop();
-  app = undefined;
-});
-
-async function start(env: Record<string, string> = {}) {
-  app = await startLiveApp(stub, env);
-  return app;
-}
 
 /**
  * Each overview row as [repository or "No repository", sessions, tickets]. The
@@ -100,14 +105,9 @@ const COLUMNS = [
   "Phase mix · cost",
 ];
 
-/** No page shows when the app read the data. */
-async function expectNoReadAt(page: Page) {
-  await expect(page.locator(".read-at")).toHaveCount(0);
-  await expect(page.locator("body")).not.toContainText("Read at");
-}
-
 test("lists each repository with sessions from the bucket and tickets from Linear, with no read time", async ({
   page,
+  start,
 }) => {
   const { url } = await start();
   await page.goto(url);
@@ -152,18 +152,22 @@ const segment = (step: string, output: number) => ({
 
 test("a segment with an unknown step counts toward other, and its session still shows", async ({
   page,
+  stub,
+  start,
 }) => {
   // deploy: 100,000 tokens, $2.00, €1.86. build: 50,000 tokens, $1.00, €0.93.
-  stub.scenario = scenario(
-    [
-      session(
-        "vanoostrum/alpha",
-        "a1",
-        ["ALP-1"],
-        [segment("deploy", 100_000), segment("build", 50_000)],
-      ),
-    ],
-    ["ALP-1"],
+  stub.answer(
+    scenario(
+      [
+        session(
+          "vanoostrum/alpha",
+          "a1",
+          ["ALP-1"],
+          [segment("deploy", 100_000), segment("build", 50_000)],
+        ),
+      ],
+      ["ALP-1"],
+    ),
   );
   const { url } = await start();
   await page.goto(url);
@@ -192,19 +196,23 @@ test("a segment with an unknown step counts toward other, and its session still 
 
 test("with no credentials, sends no Authorization header to the bucket or Linear", async ({
   page,
+  stub,
+  start,
 }) => {
   const { url } = await start();
   await page.goto(url);
   expect(await rows(page)).toEqual(DEFAULT_ROWS);
   expect(stub.reads("gcs").length).toBeGreaterThan(0);
   expect(stub.reads("linear").length).toBeGreaterThan(0);
-  expect(stub.seen.map((r) => r.authorization)).toEqual(
-    stub.seen.map(() => undefined),
+  expect(stub.reads().map((r) => r.authorization)).toEqual(
+    stub.reads().map(() => undefined),
   );
 });
 
 test("sends LINEAR_API_KEY as the Authorization header to Linear only", async ({
   page,
+  stub,
+  start,
 }) => {
   const { url } = await start({ LINEAR_API_KEY: "lin_api_synthetic" });
   await page.goto(url);
@@ -217,44 +225,55 @@ test("sends LINEAR_API_KEY as the Authorization header to Linear only", async ({
   );
 });
 
-test("keeps a read: the next request makes no new read", async ({ page }) => {
+test("keeps a read: the next request makes no new read", async ({
+  page,
+  stub,
+  start,
+}) => {
   const { url } = await start();
   await page.goto(url);
-  const reads = stub.seen.length;
-  stub.scenario = scenario([], []);
+  const reads = stub.reads().length;
+  stub.answer(scenario([], []));
   await page.reload();
   expect(await rows(page)).toEqual(DEFAULT_ROWS);
-  expect(stub.seen.length).toBe(reads);
+  expect(stub.reads().length).toBe(reads);
 });
 
 test("an empty bucket shows the table header and the empty row", async ({
   page,
+  stub,
+  start,
 }) => {
-  stub.scenario = scenario([], []);
+  stub.answer(scenario([], []));
   const { url } = await start();
   await page.goto(url);
   await expect(page.getByRole("columnheader")).toHaveText(COLUMNS);
   expect(await rows(page)).toEqual([
     ["No sessions in the transcript bucket yet."],
   ]);
-  await expect(page.locator("td.empty-row")).toHaveAttribute("colspan", "9");
+  await expect(page.locator("td.empty-row")).toHaveAttribute(
+    "colspan",
+    String(COLUMNS.length),
+  );
   await expectNoReadAt(page);
 });
 
 test("a failed bucket read shows the error and no numbers, and is not kept", async ({
   page,
+  stub,
+  start,
 }) => {
-  stub.scenario = { ...DEFAULT, listStatus: 403 };
+  stub.answer({ ...DEFAULT, listStatus: 403 });
   const { url } = await start();
   await page.goto(url);
   await expect(page.locator("main").getByRole("alert")).toHaveText(
     `Could not read the transcript bucket: 403 Forbidden. ${NO_NUMBERS}`,
   );
   await expect(page.locator("table")).toHaveCount(0);
-  await expect(page.locator(".read-at")).toHaveCount(0);
+  await expectNoReadAt(page);
   expect(stub.reads("linear")).toHaveLength(0);
 
-  stub.scenario = DEFAULT;
+  stub.answer(DEFAULT);
   await page.reload();
   expect(await rows(page)).toEqual(DEFAULT_ROWS);
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
@@ -262,14 +281,16 @@ test("a failed bucket read shows the error and no numbers, and is not kept", asy
 
 test("a session file that cannot be fetched fails the bucket read", async ({
   page,
+  stub,
+  start,
 }) => {
-  stub.scenario = {
+  stub.answer({
     ...DEFAULT,
     files: {
       ...DEFAULT.files,
       "vanoostrum/beta/sessions/b1/metadata.json": 404,
     },
-  };
+  });
   const { url } = await start();
   await page.goto(url);
   await expect(page.locator("main").getByRole("alert")).toHaveText(
@@ -280,18 +301,20 @@ test("a session file that cannot be fetched fails the bucket read", async ({
 
 test("a failed Linear read with a working bucket shows the error, not ticket counts of 0, and the next request reads again", async ({
   page,
+  stub,
+  start,
 }) => {
-  stub.scenario = { ...DEFAULT, linearStatus: 500 };
+  stub.answer({ ...DEFAULT, linearStatus: 500 });
   const { url } = await start();
   await page.goto(url);
   await expect(page.locator("main").getByRole("alert")).toHaveText(
     `Could not read Linear: 500 Internal Server Error. ${NO_NUMBERS}`,
   );
   await expect(page.locator("table")).toHaveCount(0);
-  await expect(page.locator(".read-at")).toHaveCount(0);
+  await expectNoReadAt(page);
 
   const linearReads = stub.reads("linear").length;
-  stub.scenario = DEFAULT;
+  stub.answer(DEFAULT);
   await page.reload();
   expect(await rows(page)).toEqual(DEFAULT_ROWS);
   expect(stub.reads("linear").length).toBeGreaterThan(linearReads);
@@ -299,6 +322,7 @@ test("a failed Linear read with a working bucket shows the error, not ticket cou
 
 test("a Linear that cannot be reached shows the network error", async ({
   page,
+  start,
 }) => {
   const closed = await freePort();
   const { url } = await start({
@@ -312,20 +336,19 @@ test("a Linear that cannot be reached shows the network error", async ({
 
 test("session files that do not parse are not counted, and a notice lists them", async ({
   page,
+  stub,
+  start,
 }) => {
   const bad = [
     "vanoostrum/alpha/sessions/bad-json/metadata.json",
     "vanoostrum/beta/sessions/bad-shape/metadata.json",
   ];
-  stub.scenario = {
-    ...DEFAULT,
-    pages: [[...DEFAULT.pages[0], ...bad]],
-    files: {
-      ...DEFAULT.files,
+  stub.answer(
+    withUnreadable(DEFAULT, {
       [bad[0]]: '{"repo": "vanoostrum/alpha",',
       [bad[1]]: JSON.stringify({ repo: "vanoostrum/beta", tickets: "BET-9" }),
-    },
-  };
+    }),
+  );
   const { url } = await start();
   await page.goto(url);
   const notice = page.locator("main").getByRole("status");
@@ -338,13 +361,11 @@ test("session files that do not parse are not counted, and a notice lists them",
 
 test("one session file that does not parse gets the singular notice", async ({
   page,
+  stub,
+  start,
 }) => {
   const bad = "vanoostrum/alpha/sessions/bad-json/metadata.json";
-  stub.scenario = {
-    ...DEFAULT,
-    pages: [[...DEFAULT.pages[0], bad]],
-    files: { ...DEFAULT.files, [bad]: "not json" },
-  };
+  stub.answer(withUnreadable(DEFAULT, { [bad]: "not json" }));
   const { url } = await start();
   await page.goto(url);
   await expect(page.locator("main").getByRole("status")).toContainText(
@@ -355,12 +376,16 @@ test("one session file that does not parse gets the singular notice", async ({
   ).toHaveText([bad]);
 });
 
-test("counts every session of a listing over two pages", async ({ page }) => {
+test("counts every session of a listing over two pages", async ({
+  page,
+  stub,
+  start,
+}) => {
   const [first, second] = [
     DEFAULT.pages[0].slice(0, 5),
     DEFAULT.pages[0].slice(5),
   ];
-  stub.scenario = { ...DEFAULT, pages: [first, second] };
+  stub.answer({ ...DEFAULT, pages: [first, second] });
   const { url } = await start();
   await page.goto(url);
   expect(await rows(page)).toEqual(DEFAULT_ROWS);
@@ -371,10 +396,14 @@ test("counts every session of a listing over two pages", async ({ page }) => {
 
 test("a key that Linear does not find does not drop the other keys of its chunk", async ({
   page,
+  stub,
+  start,
 }) => {
-  stub.scenario = scenario(
-    [session("vanoostrum/alpha", "a1", ["ALP-1", "ALP-404", "ALP-2"])],
-    ["ALP-1", "ALP-2"],
+  stub.answer(
+    scenario(
+      [session("vanoostrum/alpha", "a1", ["ALP-1", "ALP-404", "ALP-2"])],
+      ["ALP-1", "ALP-2"],
+    ),
   );
   const { url } = await start();
   await page.goto(url);
@@ -387,20 +416,23 @@ test("a key that Linear does not find does not drop the other keys of its chunk"
 
 test("a chunk where Linear finds no key counts no tickets and stops", async ({
   page,
+  stub,
+  start,
 }) => {
-  stub.scenario = scenario(
-    [session("vanoostrum/alpha", "a1", ["ALP-404"])],
-    [],
-  );
+  stub.answer(scenario([session("vanoostrum/alpha", "a1", ["ALP-404"])], []));
   const { url } = await start();
   await page.goto(url);
   expect(await rows(page)).toEqual([["vanoostrum/alpha", "1", "0"]]);
   expect(stub.reads("linear")).toHaveLength(1);
 });
 
-test("asks Linear for the keys in chunks of 50", async ({ page }) => {
+test("asks Linear for the keys in chunks of 50", async ({
+  page,
+  stub,
+  start,
+}) => {
   const keys = Array.from({ length: 55 }, (_, i) => `ALP-${i + 1}`);
-  stub.scenario = scenario([session("vanoostrum/alpha", "a1", keys)], keys);
+  stub.answer(scenario([session("vanoostrum/alpha", "a1", keys)], keys));
   const { url } = await start();
   await page.goto(url);
   expect(await rows(page)).toEqual([["vanoostrum/alpha", "1", "55"]]);
@@ -409,11 +441,13 @@ test("asks Linear for the keys in chunks of 50", async ({ page }) => {
 
 test("a key that Linear resolves to a ticket with a new key counts under the key the session names", async ({
   page,
+  stub,
+  start,
 }) => {
-  stub.scenario = {
+  stub.answer({
     ...scenario([session("vanoostrum/alpha", "a1", ["OLD-7"])], []),
     tickets: { "OLD-7": ticket("NEW-7") },
-  };
+  });
   const { url } = await start();
   await page.goto(url);
   expect(await rows(page)).toEqual([["vanoostrum/alpha", "1", "1"]]);
@@ -421,9 +455,11 @@ test("a key that Linear resolves to a ticket with a new key counts under the key
 
 test("an error shows no credential, on the page or in the server log", async ({
   page,
+  stub,
+  start,
 }) => {
   const MARKER = "MARKER-91c2-SECRET";
-  stub.scenario = { ...DEFAULT, linearStatus: 500 };
+  stub.answer({ ...DEFAULT, linearStatus: 500 });
   let live = await start({ LINEAR_API_KEY: `lin_api_${MARKER}` });
   await page.goto(live.url);
   await expect(page.locator("main").getByRole("alert")).toHaveText(
@@ -433,8 +469,8 @@ test("an error shows no credential, on the page or in the server log", async ({
   expect(live.log()).not.toContain(MARKER);
   live.stop();
 
-  stub.scenario = DEFAULT;
-  stub.seen = [];
+  stub.answer(DEFAULT);
+  const bucketReads = stub.reads("gcs").length;
   live = await start({
     GCS_CREDENTIALS_JSON: `{"private_key": "${MARKER}"`,
   });
@@ -444,12 +480,13 @@ test("an error shows no credential, on the page or in the server log", async ({
   );
   expect(await page.content()).not.toContain(MARKER);
   expect(live.log()).not.toContain(MARKER);
-  expect(stub.reads("gcs")).toHaveLength(0);
+  expect(stub.reads("gcs")).toHaveLength(bucketReads);
 });
 
 test.describe("project page", () => {
   test("a stub repository opens with its heading, Open in Linear, no read time, and only a Total row", async ({
     page,
+    start,
   }) => {
     const { url } = await start();
     const response = await page.goto(`${url}/projects/vanoostrum/alpha`);
@@ -470,7 +507,7 @@ test.describe("project page", () => {
     await expect(page.locator("main").getByRole("status")).toHaveCount(0);
   });
 
-  test("an unknown repository is a 404 page", async ({ page }) => {
+  test("an unknown repository is a 404 page", async ({ page, start }) => {
     const { url } = await start();
     const response = await page.goto(`${url}/projects/vanoostrum/unknown`);
     expect(response?.status()).toBe(404);
@@ -481,15 +518,17 @@ test.describe("project page", () => {
 
   test("asks Linear for a parent ticket that no session names, after the tickets the sessions name", async ({
     page,
+    stub,
+    start,
   }) => {
-    stub.scenario = {
+    stub.answer({
       ...DEFAULT,
       tickets: {
         ...DEFAULT.tickets,
         "ALP-3": { ...ticket("ALP-3"), parent: { identifier: "ALP-9" } },
         "ALP-9": ticket("ALP-9"),
       },
-    };
+    });
     const { url } = await start();
     await page.goto(`${url}/projects/vanoostrum/alpha`);
     const keys = stub.reads("linear").map((read) => read.keys);
@@ -501,8 +540,10 @@ test.describe("project page", () => {
 
   test("a failed read shows the top bar, the crumbs, and the error, and no numbers", async ({
     page,
+    stub,
+    start,
   }) => {
-    stub.scenario = { ...DEFAULT, linearStatus: 500 };
+    stub.answer({ ...DEFAULT, linearStatus: 500 });
     const { url } = await start();
     const response = await page.goto(`${url}/projects/vanoostrum/alpha`);
     expect(response?.status()).toBe(200);
@@ -515,18 +556,16 @@ test.describe("project page", () => {
     );
     await expect(page.locator(".summary")).toHaveCount(0);
     await expect(page.locator("table")).toHaveCount(0);
-    await expect(page.locator(".read-at")).toHaveCount(0);
+    await expectNoReadAt(page);
   });
 
   test("the skipped-files notice shows on the project page as on /", async ({
     page,
+    stub,
+    start,
   }) => {
     const bad = "vanoostrum/alpha/sessions/bad-json/metadata.json";
-    stub.scenario = {
-      ...DEFAULT,
-      pages: [[...DEFAULT.pages[0], bad]],
-      files: { ...DEFAULT.files, [bad]: "not json" },
-    };
+    stub.answer(withUnreadable(DEFAULT, { [bad]: "not json" }));
     const { url } = await start();
     await page.goto(`${url}/projects/no-repo`);
     await expectNoReadAt(page);
@@ -556,6 +595,7 @@ test.describe("Craft versions page", () => {
 
   test("stub sessions with no segments show the empty line, with no grid and no note", async ({
     page,
+    start,
   }) => {
     const { url } = await start();
     await page.goto(`${url}/versions`);
@@ -568,20 +608,19 @@ test.describe("Craft versions page", () => {
 
   test("the skipped-files notice sits under the panel head, above the empty line", async ({
     page,
+    stub,
+    start,
   }) => {
     const bad = [
       "vanoostrum/alpha/sessions/bad-json/metadata.json",
       "vanoostrum/beta/sessions/bad-shape/metadata.json",
     ];
-    stub.scenario = {
-      ...DEFAULT,
-      pages: [[...DEFAULT.pages[0], ...bad]],
-      files: {
-        ...DEFAULT.files,
+    stub.answer(
+      withUnreadable(DEFAULT, {
         [bad[0]]: "not json",
         [bad[1]]: JSON.stringify({ repo: "vanoostrum/beta" }),
-      },
-    };
+      }),
+    );
     const { url } = await start();
     await page.goto(`${url}/versions`);
     await expectHead(page);
@@ -595,8 +634,10 @@ test.describe("Craft versions page", () => {
 
   test("a failed bucket read shows the error under the panel head, with no grid and no note, and is not kept", async ({
     page,
+    stub,
+    start,
   }) => {
-    stub.scenario = { ...DEFAULT, listStatus: 403 };
+    stub.answer({ ...DEFAULT, listStatus: 403 });
     const { url } = await start();
     await page.goto(`${url}/versions`);
     await expectHead(page);
@@ -606,7 +647,7 @@ test.describe("Craft versions page", () => {
     await expect(page.locator("table")).toHaveCount(0);
     await expect(page.locator("p.note")).toHaveCount(0);
 
-    stub.scenario = DEFAULT;
+    stub.answer(DEFAULT);
     await page.reload();
     await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
     await expect(page.locator("p.note")).toHaveText([EMPTY]);
@@ -614,8 +655,10 @@ test.describe("Craft versions page", () => {
 
   test("a failed Linear read shows the error, and the next request reads again", async ({
     page,
+    stub,
+    start,
   }) => {
-    stub.scenario = { ...DEFAULT, linearStatus: 500 };
+    stub.answer({ ...DEFAULT, linearStatus: 500 });
     const { url } = await start();
     await page.goto(`${url}/versions`);
     await expectHead(page);
@@ -626,10 +669,24 @@ test.describe("Craft versions page", () => {
     await expect(page.locator("p.note")).toHaveCount(0);
 
     const linearReads = stub.reads("linear").length;
-    stub.scenario = DEFAULT;
+    stub.answer(DEFAULT);
     await page.reload();
     await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
     await expect(page.locator("p.note")).toHaveText([EMPTY]);
     expect(stub.reads("linear").length).toBeGreaterThan(linearReads);
+  });
+});
+
+test("the stub answers a Linear request with no variables map with 400 and an error message", async ({
+  stub,
+}) => {
+  const response = await fetch(`${stub.url}/graphql`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query: "{ viewer { id } }" }),
+  });
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({
+    errors: [{ message: "The Linear request body has no variables map." }],
   });
 });

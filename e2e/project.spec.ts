@@ -1,5 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { noPageScroll, PLATFORMS } from "../tests/design/checks";
+import {
+  expectShadeSwitch,
+  expectTopBar,
+  MISSING_COST_NOTE,
+} from "./page-frame";
 
 /**
  * The project pages on the fixtures, with CONSOLE_NOW=2026-11-22T12:00:00Z.
@@ -22,8 +27,6 @@ const COLUMNS = [
 
 const NOTE =
   'A plan holds its plan ticket, with the brainstorm and setup sessions of its brief, and its tickets by milestone. "No ticket" is work that names no ticket, such as a craft:next run on its own, and brief sessions whose plan does not exist yet.';
-const MISSING =
-  "* Some cost is missing: claude-opus-6 is not in the price table. Its tokens are left out of the cost.";
 
 /** A row: its class, its first cell, the 7 phase cells (cost, time, and the cost shade step), and the 3 totals. */
 type Row = [string, string, string[], string[]];
@@ -284,25 +287,19 @@ const compact = (expected: Row[]): Row[] =>
     totals,
   ]);
 
-async function expectTopBar(page: Page) {
-  const tabs = page.getByRole("navigation", { name: "Main" });
-  await expect(tabs.locator('[aria-current="page"]')).toHaveText("Projects");
-  await expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute(
-    "href",
-    "/",
-  );
-}
+/** The classes of the rows that a fold of a row with each class hides. */
+const FOLD_HIDES: Record<string, string[]> = {
+  group: ["in-plan", "milestone", "in-milestone"],
+  milestone: ["in-milestone"],
+};
 
-async function expectSwitch(page: Page, path: string, current: string) {
-  const toggle = page.getByRole("group", { name: "Shade by" });
-  await expect(toggle.getByRole("link", { name: "€ cost" })).toHaveAttribute(
-    "href",
-    path,
-  );
-  await expect(
-    toggle.getByRole("link", { name: "craft time" }),
-  ).toHaveAttribute("href", `${path}?shade=time`);
-  await expect(toggle.locator('[aria-current="true"]')).toHaveText(current);
+/** The number of NAP_TIME rows that a fold of the plan or milestone `name` hides: the rows under it, up to the next row at its level. */
+function rowsHiddenBy(name: string): number {
+  const start = NAP_TIME.findIndex(([, first]) => first === name);
+  const hides = FOLD_HIDES[NAP_TIME[start][0]];
+  const after = NAP_TIME.slice(start + 1);
+  const end = after.findIndex(([cls]) => !hides.includes(cls));
+  return end === -1 ? after.length : end;
 }
 
 const tiles = (page: Page) => page.locator(".summary .tile");
@@ -365,8 +362,8 @@ test.describe("Project page", () => {
   }) => {
     await page.goto("/projects/vanoostrum/nap-time");
     await expect(page).toHaveTitle("NapTime · Craft Console");
-    await expectTopBar(page);
-    await expectSwitch(page, "/projects/vanoostrum/nap-time", "€ cost");
+    await expectTopBar(page, "Projects");
+    await expectShadeSwitch(page, "/projects/vanoostrum/nap-time", "€ cost");
     await expect(page.locator(".crumbs")).toHaveText("Projects / NapTime");
     await expect(
       page.locator(".crumbs").getByRole("link", { name: "Projects" }),
@@ -396,7 +393,7 @@ test.describe("Project page", () => {
       page.getByRole("link", { name: "Open in Linear" }),
     ).toHaveAttribute("href", "https://linear.app/example/project/sample");
     await expect(page.locator("table.grid th")).toHaveText(COLUMNS);
-    await expect(page.locator("p.note")).toHaveText([NOTE, MISSING]);
+    await expect(page.locator("p.note")).toHaveText([NOTE, MISSING_COST_NOTE]);
   });
 
   test("NapTime lists the plans, milestones, tickets, Single tickets, No ticket, and Total, with the cost shading", async ({
@@ -440,7 +437,11 @@ test.describe("Project page", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "NapTime vanoostrum/nap-time / tickets × phases · each cell: cost, then craft working time · shade = craft time",
     );
-    await expectSwitch(page, "/projects/vanoostrum/nap-time", "craft time");
+    await expectShadeSwitch(
+      page,
+      "/projects/vanoostrum/nap-time",
+      "craft time",
+    );
     const steps = await page.locator("tbody tr").evaluateAll((trs) =>
       trs.map((tr) =>
         [...tr.querySelectorAll("td")]
@@ -466,9 +467,7 @@ test.describe("Project page", () => {
     );
   });
 
-  test("the switch goes back to cost, the crumb keeps the choice, and the tab goes to cost", async ({
-    page,
-  }) => {
+  test("the Shade by switch goes back to cost", async ({ page }) => {
     await page.goto("/projects/vanoostrum/nap-time?shade=time");
     await page
       .getByRole("group", { name: "Shade by" })
@@ -478,12 +477,18 @@ test.describe("Project page", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       "shade = cost",
     );
+  });
+
+  test("the Projects crumb keeps the craft time shade", async ({ page }) => {
     await page.goto("/projects/vanoostrum/nap-time?shade=time");
     await page
       .locator(".crumbs")
       .getByRole("link", { name: "Projects" })
       .click();
     await expect(page).toHaveURL(/\/\?shade=time$/);
+  });
+
+  test("the Projects tab goes to / with no shade", async ({ page }) => {
     await page.goto("/projects/vanoostrum/nap-time?shade=time");
     await page
       .getByRole("navigation", { name: "Main" })
@@ -520,8 +525,8 @@ test.describe("Project page", () => {
   }) => {
     await page.goto("/projects/no-repo");
     await expect(page).toHaveTitle("No repository · Craft Console");
-    await expectTopBar(page);
-    await expectSwitch(page, "/projects/no-repo", "€ cost");
+    await expectTopBar(page, "Projects");
+    await expectShadeSwitch(page, "/projects/no-repo", "€ cost");
     await expect(page.locator(".crumbs")).toHaveText(
       "Projects / No repository",
     );
@@ -574,7 +579,7 @@ test.describe("Project page", () => {
       const response = await page.goto(path);
       expect(response?.status()).toBe(404);
       await expect(page).toHaveTitle("Not found · Craft Console");
-      await expectTopBar(page);
+      await expectTopBar(page, "Projects");
       await expect(page.locator(".crumbs")).toHaveText(`Projects / ${shown}`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
         `No sessions for ${shown} / craft has no session in this repository. Check the address, or go back to Projects.`,
@@ -612,11 +617,13 @@ test.describe("Folding", () => {
   }) => {
     await page.goto("/projects/vanoostrum/nap-time");
     const visible = page.locator("tbody tr:visible");
-    await expect(visible).toHaveCount(20);
+    await expect(visible).toHaveCount(NAP_TIME.length);
     await foldButton(page, "Fold Plan: Sample tooling").click();
     const open = foldButton(page, "Open Plan: Sample tooling");
     await expect(open).toHaveAttribute("aria-expanded", "false");
-    await expect(visible).toHaveCount(18);
+    await expect(visible).toHaveCount(
+      NAP_TIME.length - rowsHiddenBy("Plan: Sample tooling"),
+    );
     await expect(page.getByText("NAP-109")).toBeHidden();
     await expect(
       page.locator("tr", { has: open }).locator("td").nth(8),
@@ -627,7 +634,7 @@ test.describe("Folding", () => {
       "aria-expanded",
       "true",
     );
-    await expect(visible).toHaveCount(20);
+    await expect(visible).toHaveCount(NAP_TIME.length);
   });
 
   test("a milestone keeps its fold state while its plan folds and opens, and a reload opens every group", async ({
@@ -636,19 +643,25 @@ test.describe("Folding", () => {
     await page.goto("/projects/vanoostrum/nap-time");
     const visible = page.locator("tbody tr:visible");
     await foldButton(page, "Fold Sample app v1: Reports").click();
-    await expect(visible).toHaveCount(17);
+    await expect(visible).toHaveCount(
+      NAP_TIME.length - rowsHiddenBy("Sample app v1: Reports"),
+    );
     await foldButton(page, "Fold Plan: Sample app v1").click();
-    await expect(visible).toHaveCount(9);
+    await expect(visible).toHaveCount(
+      NAP_TIME.length - rowsHiddenBy("Plan: Sample app v1"),
+    );
     await expect(page.getByText("NAP-100")).toBeHidden();
     await foldButton(page, "Open Plan: Sample app v1").click();
     const reports = foldButton(page, "Open Sample app v1: Reports");
     await expect(reports).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByText("NAP-104")).toBeHidden();
     await expect(page.getByText("NAP-101")).toBeVisible();
-    await expect(visible).toHaveCount(17);
+    await expect(visible).toHaveCount(
+      NAP_TIME.length - rowsHiddenBy("Sample app v1: Reports"),
+    );
     await expect(page.locator("tr.total td").nth(8)).toHaveText("€47.43");
     await page.reload();
-    await expect(visible).toHaveCount(20);
+    await expect(visible).toHaveCount(NAP_TIME.length);
     await expect(
       page.locator('tbody button[aria-expanded="false"]'),
     ).toHaveCount(0);
