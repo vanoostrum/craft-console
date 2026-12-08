@@ -1,8 +1,7 @@
 // The gallery and the app keep their own stylesheets, with the same tokens.
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { ROOT, repoText } from "./repo-text";
+import { GALLERY_PAGES } from "../design/gallery";
+import { repoText } from "./repo-text";
 
 const STYLESHEETS = ["design/gallery.css", "src/app/globals.css"];
 
@@ -20,11 +19,6 @@ const tokens = (css: string) =>
 // The rules outside `:root`, without comments.
 const rulesOutsideRoot = (css: string) =>
   css.replace(COMMENT, "").replace(ROOT_BLOCK, "");
-
-const htmlFiles = (dir: string): string[] =>
-  readdirSync(join(ROOT, dir), { recursive: true, encoding: "utf8" })
-    .filter((path) => path.endsWith(".html"))
-    .map((path) => `${dir}/${path}`);
 
 test("both :root blocks list the same tokens, with the same values, in the same order", () => {
   const [gallery, app] = STYLESHEETS.map((path) => tokens(repoText(path)));
@@ -54,7 +48,7 @@ test("the gallery defines exactly the mix bar widths that its pages use", () => 
     ),
   );
   const used = new Set(
-    htmlFiles("design").flatMap((path) =>
+    GALLERY_PAGES.flatMap((path) =>
       [...repoText(path).matchAll(/class="([^"]*)"/g)].flatMap(([, classes]) =>
         classes.split(/\s+/).filter((name) => /^w\d+$/.test(name)),
       ),
