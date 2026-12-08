@@ -15,17 +15,11 @@ concurrency:
 jobs:
   checks:
     name: checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install
-        run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: ./.github/actions/setup
       - name: ESLint
         run: pnpm lint
       - name: Prettier
@@ -39,38 +33,23 @@ jobs:
 
   e2e:
     name: e2e
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       CONSOLE_DATA: fixtures
       CONSOLE_NOW: "2026-11-22T12:00:00Z"
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install
-        run: pnpm install --frozen-lockfile
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: ./.github/actions/setup
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
       - name: Build
         run: pnpm build
-      - name: Start
-        run: |
-          pnpm start > server.log 2>&1 &
-          for _ in $(seq 1 30); do
-            curl -fsS http://localhost:3000/api/health && exit 0
-            sleep 2
-          done
-          cat server.log
-          exit 1
       - name: Playwright
         run: pnpm e2e
       - name: Upload screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: screenshots
           path: screenshots/
@@ -79,19 +58,13 @@ jobs:
   metrics:
     name: metrics
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - name: Metric report
         run: pnpm --silent metrics --base ${{ github.event.pull_request.base.sha }} >> "$GITHUB_STEP_SUMMARY"

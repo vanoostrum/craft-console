@@ -29,7 +29,7 @@ The last step runs `pnpm metrics`, which prints the metric report, as **Metric r
 
 ## End-to-end tests (the `e2e` CI job)
 
-`pnpm e2e` runs three Playwright projects against the built app: `e2e` (the tests in `e2e/`), `design` (the design checks in `tests/design/`), and `repo` (the tests of the repository's configuration and tools in `tests/repo/`). `playwright.config.ts` starts it with `pnpm start`, `CONSOLE_DATA=fixtures`, and `CONSOLE_NOW=2026-11-22T12:00:00Z` on port 3000, or reuses a server that already runs there.
+`pnpm e2e` runs three Playwright projects against the built app: `e2e` (the tests in `e2e/`), `design` (the design checks in `tests/design/`), and `repo` (the tests of the repository's configuration and tools in `tests/repo/`). `playwright.config.ts` starts it with `pnpm start`, `CONSOLE_DATA=fixtures`, and `CONSOLE_NOW=2026-11-22T12:00:00Z` on port 3000. Outside CI, it reuses a server that already runs there. In CI, it always starts its own server.
 
 ```bash
 pnpm build && pnpm e2e

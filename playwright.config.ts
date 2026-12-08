@@ -19,7 +19,8 @@ export default defineConfig({
   webServer: {
     command: "pnpm start",
     url: `http://localhost:${port}/api/health`,
-    reuseExistingServer: true,
+    reuseExistingServer: !process.env.CI,
+    stdout: "pipe",
     env: {
       CONSOLE_DATA: "fixtures",
       CONSOLE_NOW: "2026-11-22T12:00:00Z",

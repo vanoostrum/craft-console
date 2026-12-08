@@ -4,7 +4,7 @@ Console for the Craft factory: a dashboard of what craft's work on each project 
 
 ## Run it locally
 
-Needs Node 22.18 or later (see `.nvmrc` and `engines`) and corepack, which brings the pinned pnpm.
+Needs Node 22, 22.18 or a later 22.x release (`engines` in `package.json`; `.nvmrc` selects Node 22), and corepack, which brings the pinned pnpm.
 
 ```bash
 corepack enable
