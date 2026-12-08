@@ -16,7 +16,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "metrics": "node scripts/metric-report.ts"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "5.3.0",
@@ -36,6 +37,7 @@
     "@vitest/coverage-v8": "5.1.0",
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",
+    "jscpd": "5.4.3",
     "prettier": "3.10.1",
     "typescript": "5.9.3",
     "vitest": "5.1.0"

@@ -1,0 +1,28 @@
+# Engineering rules
+
+Craft Console's project rules. The project rules win over the `nextjs` profile and the shared rules of craft.
+
+## Data
+
+- **Register each fixture.** A new session fixture in `src/fixtures/sessions/` is imported in `src/fixtures/index.ts`, or no reader sees it. Source: `src/fixtures/index.ts`.
+
+## Tests and checks
+
+- **No real calls in tests.** A test of live data runs against the local stub in `e2e/live-stub.ts`, with every credential blank and an empty `HOME`. Source: `e2e/live.spec.ts`, `.claude/skills/project-verify/SKILL.md`.
+- **A fixed clock for fixtures.** With the fixtures, the tests set `CONSOLE_NOW` to `2026-11-22T12:00:00Z`, in `playwright.config.ts` and in the env of the `e2e` CI job. `CONSOLE_NOW` has no effect on live data. Source: `playwright.config.ts`, `.github/workflows/ci.yml`, `src/lib/console-data.ts`.
+- **Keep the design checks strict.** When a gallery page fails a design check, fix the page through `craft:design`. Do not weaken the check. Source: `.claude/skills/project-verify/SKILL.md`, `tests/design/failures.spec.ts`.
+- **Playwright matches the image.** `@playwright/test` stays at the version whose Chromium is in the cloud image. Change it only after checking the image. Source: `.claude/skills/project-verify/SKILL.md`, `package.json`.
+
+## In CLAUDE.md
+
+These rules are in `CLAUDE.md`. Each bullet links its line.
+
+- **Synthetic fixtures.** [CLAUDE.md line 11](../CLAUDE.md?plain=1#L11)
+- **pnpm with exact versions.** [CLAUDE.md line 20](../CLAUDE.md?plain=1#L20)
+- **All checks pass.** [CLAUDE.md line 21](../CLAUDE.md?plain=1#L21)
+- **Tests first.** [CLAUDE.md line 22](../CLAUDE.md?plain=1#L22)
+- **Test seams.** [CLAUDE.md line 23](../CLAUDE.md?plain=1#L23)
+- **Coverage on every run.** [CLAUDE.md line 24](../CLAUDE.md?plain=1#L24)
+- **Run the checks with the skill.** [CLAUDE.md line 25](../CLAUDE.md?plain=1#L25)
+- **Unknown skills.** [CLAUDE.md line 27](../CLAUDE.md?plain=1#L27)
+- **Every change through craft.** [CLAUDE.md line 33](../CLAUDE.md?plain=1#L33)

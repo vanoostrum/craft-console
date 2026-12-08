@@ -11,10 +11,11 @@
 | `src/fixtures/`            | The synthetic fixtures. Never copy data from the bucket or Linear: the repository is public.                                                                               |
 | `e2e/`                     | Playwright tests over HTTP against the built app. The default place for tests.                                                                                             |
 | `tests/design/`            | The design checks (gallery stage 2): WCAG AA contrast, visible elements, no page scroll, one primary action, and the focus outline, over every gallery page and app route. |
-| `scripts/start.mjs`        | `pnpm start`: checks `CONSOLE_DATA`, then starts the app.                                                                                                                  |
+| `tests/repo/`              | Playwright tests of the repository's configuration and tools, such as `docs/engineering.md` and the metric report script.                                                  |
+| `scripts/`                 | `pnpm start` (`start.mjs`): checks `CONSOLE_DATA`, then starts the app. `pnpm metrics` (`metric-report.ts`): prints the metric report.                                     |
 | `design/`                  | The design gallery: the visual spec of each screen. `design/README.md` has its state; the rules are in the craft plugin.                                                   |
 | `docs/adr/`                | Decisions.                                                                                                                                                                 |
-| `.github/workflows/ci.yml` | CI: the `checks` and `e2e` jobs.                                                                                                                                           |
+| `.github/workflows/ci.yml` | CI: the `checks` and `e2e` jobs, and on pull requests the `metrics` job, which prints the metric report.                                                                   |
 
 - Next.js (App Router, TypeScript), Node 22 (`.nvmrc`), pnpm through corepack (`packageManager`). Add dependencies with `pnpm add`, with an exact version.
 - Lint with **ESLint**, format with **Prettier**, type-check with **tsc**, unit-test with **Vitest**, and test pages with **Playwright**. All must pass.

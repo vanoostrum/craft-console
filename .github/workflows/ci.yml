@@ -75,3 +75,23 @@ jobs:
           name: screenshots
           path: screenshots/
           if-no-files-found: error
+
+  metrics:
+    name: metrics
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Metric report
+        run: pnpm --silent metrics --base ${{ github.event.pull_request.base.sha }} >> "$GITHUB_STEP_SUMMARY"
