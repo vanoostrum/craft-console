@@ -14,6 +14,7 @@ export default defineConfig({
       testDir: "tests/design",
       use: { ...devices["Desktop Chrome"] },
     },
+    { name: "repo", testDir: "tests/repo" },
   ],
   webServer: {
     command: "pnpm start",
