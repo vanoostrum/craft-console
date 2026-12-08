@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
+import { z } from "zod";
 import { repoText } from "./repo-text";
 
-type PackageJson = {
-  engines: { node: string };
-  dependencies: Record<string, string>;
-  devDependencies: Record<string, string>;
-};
+const PackageJson = z.object({
+  engines: z.object({ node: z.string() }),
+  dependencies: z.record(z.string(), z.string()),
+  devDependencies: z.record(z.string(), z.string()),
+});
 
-const pkg = () => JSON.parse(repoText("package.json")) as PackageJson;
+const pkg = () => PackageJson.parse(JSON.parse(repoText("package.json")));
 
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
 
