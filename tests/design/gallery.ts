@@ -12,8 +12,9 @@ export const GALLERY_PAGES = globSync(
 
 /**
  * The gallery names IBM Plex but does not load it. Load the app's own Plex
- * files, as `.claude/skills/verify/scripts/fonts.mjs` does for screenshots, so
- * contrast and boxes are measured in the same font as the app.
+ * files, so contrast and boxes are measured in the same font as the app, and
+ * the verify skill's gallery screenshots differ from the app's only where the
+ * pages differ.
  */
 const FONT_FACES = (
   [

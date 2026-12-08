@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { noPageScroll, PLATFORMS } from "../tests/design/checks";
 
 const BUCKET =
   "https://console.cloud.google.com/storage/browser/craft-transcripts";
@@ -18,14 +19,6 @@ async function expectTopBar(
   ).toHaveAttribute("href", "/versions");
   await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
   await expect(tabs.locator('[aria-current="page"]')).toHaveText(current);
-}
-
-async function expectNoPageScroll(page: Page) {
-  const widths = await page.evaluate(() => ({
-    scroll: document.documentElement.scrollWidth,
-    client: document.documentElement.clientWidth,
-  }));
-  expect(widths.scroll).toBeLessThanOrEqual(widths.client);
 }
 
 const COLUMNS = [
@@ -249,18 +242,15 @@ for (const [name, path] of [
   ["projects", "/"],
   ["craft-versions", "/versions"],
 ] as const) {
-  for (const [platform, viewport] of [
-    ["desktop", { width: 1280, height: 800 }],
-    ["mobile", { width: 390, height: 844 }],
-  ] as const) {
+  for (const { name: platform, width, height } of PLATFORMS) {
     test(`${name} fits the ${platform} width with no page scroll`, async ({
       page,
     }) => {
-      await page.setViewportSize(viewport);
+      await page.setViewportSize({ width, height });
       await page.goto(path);
       await expect(page.locator("header .logo")).toBeVisible();
       await expect(page.locator("main")).toBeVisible();
-      await expectNoPageScroll(page);
+      expect(await noPageScroll(page, name)).toEqual([]);
       const overflow = await page
         .locator(".panel")
         .evaluate((el) => el.scrollWidth - el.clientWidth);

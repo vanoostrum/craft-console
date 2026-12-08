@@ -1,18 +1,25 @@
 // Open each page of the running app, check the Projects numbers against the
 // fixture totals, check the order of the Craft versions rows, and save screenshots of the app and of the gallery page.
-// Usage: node drive.mjs <base url> <evidence dir>
+// Usage: CONSOLE_NOW=<ISO time> node drive.mjs <base url> <evidence dir>
+// CONSOLE_NOW is the time that `console-verify launch` gave the app.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { join } from "node:path";
 import { chromium } from "@playwright/test";
-// Node 22.18+ loads the .ts file with its built-in type stripping: the price table is data, not app logic.
+// Node 22.18+ loads the .ts files with its built-in type stripping. The price
+// table and the default plan price are data, not app logic.
 import { EUR_PER_USD, PRICES } from "../../../../src/lib/prices.ts";
+import { DEFAULT_MAX_PLAN_EUR } from "../../../../src/lib/console-data.ts";
+import { noPageScroll, PLATFORMS } from "../../../../tests/design/checks.ts";
+import { openGalleryPage } from "../../../../tests/design/gallery.ts";
+import { readAtLines } from "./page-checks.mjs";
 
 const [base, evidence] = process.argv.slice(2);
-const PLATFORMS = {
-  desktop: { width: 1280, height: 800 },
-  mobile: { width: 390, height: 844 },
-};
+if (!process.env.CONSOLE_NOW) {
+  console.error(
+    "FAIL\n- set CONSOLE_NOW to the time the app runs with, as `console-verify drive` does",
+  );
+  process.exit(1);
+}
 const PAGES = [
   {
     feature: "projects",
@@ -65,11 +72,9 @@ const PAGES = [
   },
 ];
 
-// The month that CONSOLE_NOW (set by `console-verify launch`) falls in, in Europe/Amsterdam.
-const NOW_MONTH = "2026-11";
-const PLAN_EUR = 93;
 const PHASES = ["plan", "spec", "design", "build", "review", "merge", "other"];
 
+// Mirrors `monthOf` in src/lib/max-share.ts: the month of a time in Europe/Amsterdam.
 const amsterdamMonth = (time) => {
   const p = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Amsterdam",
@@ -78,8 +83,11 @@ const amsterdamMonth = (time) => {
   }).formatToParts(new Date(time));
   return `${p.find((x) => x.type === "year").value}-${p.find((x) => x.type === "month").value}`;
 };
+const NOW_MONTH = amsterdamMonth(process.env.CONSOLE_NOW);
+// Mirrors `phaseOf` in src/lib/cost.ts.
 const phase = (step) =>
   /^(plan|spec|design|build|review|merge)$/.test(step ?? "") ? step : "other";
+// Mirror `formatEuro` and `formatDuration` in src/lib/format.ts.
 const euro = (n) =>
   `€${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const duration = (seconds) => {
@@ -93,7 +101,9 @@ const duration = (seconds) => {
 /**
  * The rows the fixtures must give, worked out here from the fixture files and
  * the price table, not with the app's own functions: per row the cells, the
- * session count, and the phase bar titles by cost and by craft time.
+ * session count, and the phase bar titles by cost and by craft time. A change
+ * to a rule in the src/lib/ module that a comment names needs the same change
+ * here.
  */
 function expectedRows() {
   const dir = "src/fixtures/sessions";
@@ -106,6 +116,7 @@ function expectedRows() {
       t,
     ]),
   );
+  // Mirrors `segmentCost` in src/lib/cost.ts: tokens times the price table, in euros.
   const price = (tokens, missing) => {
     let usd = 0;
     for (const [model, u] of Object.entries(tokens)) {
@@ -125,9 +136,10 @@ function expectedRows() {
     }
     return usd * EUR_PER_USD;
   };
-  // The brief move: a segment whose brief has the document id of a plan
-  // ticket's brief link counts in the repository where the plan ticket's
-  // segments ran (the fixtures always have them).
+  // Mirrors src/lib/brief.ts and src/lib/attribution.ts, the brief move: a
+  // segment whose brief has the document id of a plan ticket's brief link
+  // counts in the repository where the plan ticket's segments ran (the
+  // fixtures always have them).
   const docId = (url) =>
     /\/document\/(?:.*-)?([0-9a-f]+)(?:[/?#]|$)/.exec(url)?.[1];
   const planOfBrief = new Map();
@@ -155,6 +167,8 @@ function expectedRows() {
     phaseCost: Object.fromEntries(PHASES.map((p) => [p, 0])),
     phaseWork: Object.fromEntries(PHASES.map((p) => [p, 0])),
   });
+  // Mirrors `projects` in src/lib/projects.ts: one group per repository, and
+  // its tickets are the known keys of its sessions.
   const groups = new Map();
   for (const s of sessions) {
     const own = groups.get(s.repo) ?? blank(s.repo);
@@ -169,6 +183,7 @@ function expectedRows() {
       for (const sub of seg.subagents) c += price(sub.tokens, g.missing);
       g.cost += c;
       g.phaseCost[phase(seg.step)] += c;
+      // Mirrors `segmentMonth` in src/lib/max-share.ts.
       if (
         amsterdamMonth(seg.ended_at ?? seg.started_at ?? s.uploaded_at) ===
         NOW_MONTH
@@ -180,6 +195,8 @@ function expectedRows() {
       g.phaseWork[phase(seg.step)] += seg.work_seconds ?? 0;
     }
   }
+  // Mirrors the project name in src/lib/projects.ts: the Linear project of
+  // most of its tickets, else the repository.
   const nameOf = (g) => {
     if (g.repo === "no-repo") return "No repository";
     const counts = new Map();
@@ -195,6 +212,8 @@ function expectedRows() {
         .sort()[0] ?? g.repo
     );
   };
+  // Mirrors the row order in src/lib/projects.ts: by cost, then name, then
+  // repository, with No repository last.
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const all = [...groups.values()];
   const ordered = [
@@ -207,6 +226,7 @@ function expectedRows() {
     ...all.filter((g) => g.repo === "no-repo"),
   ];
   const monthTotal = ordered.reduce((sum, g) => sum + g.month, 0);
+  // Mirrors the phase bar title in src/app/page.tsx.
   const title = (values, empty) => {
     const total = PHASES.reduce((sum, p) => sum + values[p], 0);
     if (!(total > 0)) return empty;
@@ -226,8 +246,9 @@ function expectedRows() {
         g.timed ? duration(g.work) : "—",
         g.timed && t ? duration(g.work / t) : "—",
         g.timed ? duration(g.wait) : "—",
+        // Mirrors `maxShare` in src/lib/max-share.ts, at the default plan price.
         monthTotal > 0 && g.month > 0
-          ? `≈ €${Math.round((PLAN_EUR * g.month) / monthTotal)}`
+          ? `≈ €${Math.round((DEFAULT_MAX_PLAN_EUR * g.month) / monthTotal)}`
           : "—",
         "",
       ],
@@ -239,318 +260,306 @@ function expectedRows() {
   });
 }
 
-/**
- * The gallery names IBM Plex first in its font stacks but does not load it, so
- * a machine without Plex draws the gallery in a fallback font. The app
- * self-hosts Plex. Load the same font files into the gallery page, so the two
- * screenshots differ only where the pages differ.
- */
-const FONT_FACES = [
-  ["IBM Plex Sans", "ibm-plex-sans", [400, 500, 600]],
-  ["IBM Plex Mono", "ibm-plex-mono", [400, 500]],
-]
-  .flatMap(([family, pkg, weights]) =>
-    weights.map((weight) => {
-      const file = resolve(
-        `node_modules/@fontsource/${pkg}/files/${pkg}-latin-${weight}-normal.woff2`,
-      );
-      return `@font-face { font-family: "${family}"; font-weight: ${weight}; src: url("${pathToFileURL(file).href}") format("woff2"); }`;
-    }),
-  )
-  .join("\n");
-
+const EXPECTED = expectedRows();
 const failures = [];
+
+/** The page answers its status, and shows no sideways scroll and no "Read at" line. */
+async function checkCommon(tab, page, platform, log) {
+  const where = `${page.path} on ${platform}`;
+  const response = await tab.goto(base + page.path);
+  log.push(`GET ${page.path} (${platform}) -> ${response.status()}`);
+  if (response.status() !== (page.status ?? 200))
+    failures.push(`${page.path} answered ${response.status()}`);
+  const current = await tab
+    .locator('nav[aria-label="Main"] [aria-current="page"]')
+    .allTextContents();
+  log.push(`current tab: ${JSON.stringify(current)}`);
+  const h1 = await tab.locator("h1").innerText();
+  log.push(`heading: ${JSON.stringify(h1)}`);
+  const scroll = await noPageScroll(tab, where);
+  log.push(
+    `page-wide horizontal scroll: ${scroll.length ? scroll[0] : "none"}`,
+  );
+  failures.push(...scroll);
+  const readAt = await readAtLines(tab, where);
+  log.push(`"Read at" lines: ${readAt.count}`);
+  failures.push(...readAt.failures);
+}
+
+/** The current "Shade by" link is the one of `shade`: `€ cost` or `craft time`. */
+async function checkShadeLink(tab, page, shade, log) {
+  const current = await tab
+    .locator('[aria-labelledby="shade-label"] [aria-current="true"]')
+    .allTextContents();
+  log.push(`Shade by current: ${JSON.stringify(current)}`);
+  const want = shade === "cost" ? "€ cost" : "craft time";
+  if (JSON.stringify(current) !== JSON.stringify([want]))
+    failures.push(`${page.path} has the wrong Shade by link current`);
+}
+
+/** Craft versions: newest first, Unknown version last and unshaded, no NaN. */
+async function checkVersions(tab, page, platform, log) {
+  const rows = await tab.locator("table.grid tbody tr").evaluateAll((trs) =>
+    trs.map((tr) =>
+      [...tr.querySelectorAll("td")].map((td) => {
+        const text = td.innerText.replace(/\s+/g, " ").trim();
+        const shade = [...td.classList].find((c) => /^c[1-5]$/.test(c));
+        return shade ? `${text} [${shade}]` : text;
+      }),
+    ),
+  );
+  log.push(`version rows:\n${rows.map((r) => r.join(" | ")).join("\n")}`);
+  const names = rows.map((r) => r[0]);
+  const known = names.filter((n) => n !== "Unknown version");
+  const parse = (v) => v.split(".").map(Number);
+  const sorted = [...known].sort((a, b) => {
+    const [x, y] = [parse(a), parse(b)];
+    return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
+  });
+  const want = names.includes("Unknown version")
+    ? [...sorted, "Unknown version"]
+    : sorted;
+  if (
+    known.length === 0 ||
+    !known.every((v) => /^\d+\.\d+\.\d+$/.test(v)) ||
+    JSON.stringify(names) !== JSON.stringify(want)
+  )
+    failures.push(
+      `${page.path} versions are not newest first with Unknown version last on ${platform}`,
+    );
+  const unknownShaded = rows
+    .filter((r) => r[0] === "Unknown version")
+    .some((r) => r.some((cell) => / \[c[1-5]\]$/.test(cell)));
+  if (unknownShaded)
+    failures.push(`${page.path} shades the Unknown version row`);
+  if ((await tab.locator("main").innerText()).includes("NaN"))
+    failures.push(`${page.path} shows NaN on ${platform}`);
+  await checkShadeLink(tab, page, page.versions, log);
+  const notes = await tab.locator("p.note").allTextContents();
+  log.push(`notes: ${JSON.stringify(notes)}`);
+}
+
+/** Projects: the rows equal the fixture totals, and each name links to its project page. */
+async function checkProjectRows(tab, page, platform, log) {
+  const rows = await tab.locator("tbody tr").evaluateAll((trs) =>
+    trs.map((tr) => ({
+      cells: [...tr.querySelectorAll("td")].map((td) => td.textContent.trim()),
+      sessions: tr.getAttribute("data-sessions"),
+      title: tr.querySelector(".mix")?.getAttribute("title"),
+    })),
+  );
+  const expected = EXPECTED.map((row) => ({
+    cells: row.cells,
+    sessions: row.sessions,
+    title: row[page.shade],
+  }));
+  log.push(
+    `rows: ${JSON.stringify(rows)}`,
+    `fixture totals: ${JSON.stringify(expected)}`,
+  );
+  if (JSON.stringify(rows) !== JSON.stringify(expected))
+    failures.push(
+      `${page.path} rows differ from the fixture totals on ${platform}`,
+    );
+  await checkShadeLink(tab, page, page.shade, log);
+  // Each project name links to its project page, with the shade choice.
+  const links = await tab
+    .locator("tbody td.name a")
+    .evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  const wantLinks = EXPECTED.map(
+    (row) =>
+      `/projects/${row.repo}` + (page.shade === "time" ? "?shade=time" : ""),
+  );
+  log.push(`project links: ${JSON.stringify(links)}`);
+  if (JSON.stringify(links) !== JSON.stringify(wantLinks))
+    failures.push(`${page.path} project links differ on ${platform}`);
+  if (platform === "desktop") await checkFirstProjectLink(tab, page, log);
+  const notes = await tab.locator("p.note").allTextContents();
+  log.push(`notes: ${JSON.stringify(notes)}`);
+}
+
+/** A click on the first project name opens the page of that project. */
+async function checkFirstProjectLink(tab, page, log) {
+  const first = tab.locator("tbody td.name a").first();
+  const href = await first.getAttribute("href");
+  await first.click();
+  await tab.waitForURL((url) => url.pathname + url.search === href);
+  const heading = await tab.locator("h1").innerText();
+  log.push(
+    `click ${JSON.stringify(href)} -> heading ${JSON.stringify(heading)}`,
+  );
+  const [top] = EXPECTED;
+  if (!heading.startsWith(top.cells[0].replace(top.repo, "")))
+    failures.push(`${page.path} first project link opens the wrong page`);
+  await tab.goto(base + page.path);
+}
+
+const MILESTONE = "Sample app v1: Reports";
+const PLAN = "Plan: Sample app v1";
+
+/**
+ * The rows that folding `name` hides, counted from the grid: the rows after
+ * its row up to the next `tr.group` or `tr.total`, and for a milestone also up
+ * to the next `tr.milestone` (the classes of src/app/projects/grid.tsx).
+ */
+const rowsUnder = (tab, name) =>
+  tab.locator("tbody tr").evaluateAll((trs, label) => {
+    const at = trs.findIndex(
+      (tr) =>
+        tr.querySelector("button.fold")?.getAttribute("aria-label") === label,
+    );
+    if (at < 0) return -1;
+    const stops = trs[at].classList.contains("milestone")
+      ? ["group", "total", "milestone"]
+      : ["group", "total"];
+    const end = trs.findIndex(
+      (tr, i) => i > at && stops.some((c) => tr.classList.contains(c)),
+    );
+    return (end < 0 ? trs.length : end) - at - 1;
+  }, `Fold ${name}`);
+
+/** Fold a milestone, fold its plan, open the plan: the milestone stays folded. */
+async function checkFold(tab, page, log) {
+  const state = async (step) => {
+    const visible = await tab.locator("tbody tr:visible").count();
+    const expanded = await tab
+      .locator("tbody button.fold")
+      .evaluateAll((bs) =>
+        bs.map(
+          (b) =>
+            `${b.getAttribute("aria-label")}=${b.getAttribute("aria-expanded")}`,
+        ),
+      );
+    const total = await tab.locator("tr.total td").nth(8).innerText();
+    log.push(
+      `fold: ${step}: visible rows ${visible}, Total ${total}, buttons ${JSON.stringify(expanded)}`,
+    );
+    return { visible, total, expanded };
+  };
+  const click = (name) =>
+    tab.getByRole("button", { name, exact: true }).click();
+  const start = await state("on load");
+  const milestoneRows = await rowsUnder(tab, MILESTONE);
+  const planRows = await rowsUnder(tab, PLAN);
+  log.push(
+    `fold: rows under ${MILESTONE}: ${milestoneRows}, rows under ${PLAN}: ${planRows}`,
+  );
+  await click(`Fold ${MILESTONE}`);
+  const one = await state(`after Fold ${MILESTONE}`);
+  await click(`Fold ${PLAN}`);
+  const two = await state(`after Fold ${PLAN}`);
+  await click(`Open ${PLAN}`);
+  const three = await state(`after Open ${PLAN}`);
+  await tab.reload();
+  const four = await state("after reload");
+  const ok =
+    milestoneRows > 0 &&
+    planRows > milestoneRows &&
+    start.expanded.every((e) => e.endsWith("=true")) &&
+    one.visible === start.visible - milestoneRows &&
+    two.visible === start.visible - planRows &&
+    three.visible === one.visible &&
+    three.expanded.includes(`Open ${MILESTONE}=false`) &&
+    four.visible === start.visible &&
+    four.expanded.every((e) => e.endsWith("=true")) &&
+    [one, two, three, four].every((s) => s.total === start.total);
+  if (!ok) failures.push(`${page.path} folding does not behave as specified`);
+}
+
+// The grouping order of the nap-time grid: each row's key, or the first word of its name.
+const NAP_TIME_ORDER = [
+  "Plan:",
+  "NAP-100",
+  "NAP-107",
+  "NAP-108",
+  "Sample",
+  "NAP-104",
+  "NAP-105",
+  "NAP-106",
+  "Sample",
+  "NAP-101",
+  "NAP-102",
+  "NAP-103",
+  "Plan:",
+  "NAP-109",
+  "NAP-110",
+  "Single",
+  "NAP-111",
+  "NAP-112",
+  "No",
+  "Total",
+];
+
+/** A project page: its Total and tiles equal its overview row, and its rows are in grouping order. */
+async function checkProjectPage(tab, page, platform, log) {
+  const rows = await tab
+    .locator("tbody tr")
+    .evaluateAll((trs) =>
+      trs.map((tr) =>
+        [...tr.querySelectorAll("td")].map((td) =>
+          td.innerText.replace(/\s+/g, " ").trim(),
+        ),
+      ),
+    );
+  log.push(`grid rows: ${JSON.stringify(rows.map((r) => r[0]))}`);
+  const tiles = await tab.locator(".tile .v").allTextContents();
+  log.push(`tiles: ${JSON.stringify(tiles)}`);
+  const row = EXPECTED.find((r) => r.repo === page.project);
+  const total = rows.at(-1);
+  const want = [row.cells[2].replace(" *", ""), row.cells[4], row.cells[6]];
+  log.push(
+    `Total: ${JSON.stringify(total.slice(8))}, overview row: ${JSON.stringify(want)}`,
+  );
+  if (
+    total[0] !== "Total" ||
+    JSON.stringify(total.slice(8)) !== JSON.stringify(want)
+  )
+    failures.push(
+      `${page.path} Total differs from its overview row on ${platform}`,
+    );
+  const wantTiles = [row.cells[2], row.cells[4], row.cells[6], row.cells[7]];
+  if (JSON.stringify(tiles) !== JSON.stringify(wantTiles))
+    failures.push(
+      `${page.path} tiles differ from its overview row on ${platform}`,
+    );
+  if (page.project === "vanoostrum/nap-time") {
+    const order = rows.map(
+      (r) => /^[A-Z]+-\d+/.exec(r[0])?.[0] ?? r[0].split(" ")[0],
+    );
+    if (JSON.stringify(order) !== JSON.stringify(NAP_TIME_ORDER))
+      failures.push(
+        `${page.path} rows are not in the grouping order on ${platform}`,
+      );
+  }
+}
+
+/** The app screenshot, then the gallery page's screenshot, in the feature's folder. */
+async function saveScreenshots(tab, page, platform, dir) {
+  await tab.screenshot({
+    path: join(dir, `app_${page.feature}_${platform}.png`),
+    fullPage: true,
+  });
+  await openGalleryPage(tab, page.gallery);
+  await tab.screenshot({
+    path: join(dir, `gallery_${page.feature}_${platform}.png`),
+    fullPage: true,
+  });
+}
+
 const browser = await chromium.launch();
 try {
   for (const page of PAGES) {
     const dir = join(evidence, page.feature);
     mkdirSync(dir, { recursive: true });
     const log = [];
-    for (const [platform, viewport] of Object.entries(PLATFORMS)) {
-      const tab = await browser.newPage({ viewport });
-      const response = await tab.goto(base + page.path);
-      log.push(`GET ${page.path} (${platform}) -> ${response.status()}`);
-      if (response.status() !== (page.status ?? 200))
-        failures.push(`${page.path} answered ${response.status()}`);
-      const current = await tab
-        .locator('nav[aria-label="Main"] [aria-current="page"]')
-        .allTextContents();
-      log.push(`current tab: ${JSON.stringify(current)}`);
-      const h1 = await tab.locator("h1").innerText();
-      log.push(`heading: ${JSON.stringify(h1)}`);
-      const scroll = await tab.evaluate(
-        () =>
-          document.documentElement.scrollWidth -
-          document.documentElement.clientWidth,
-      );
-      log.push(
-        `page-wide horizontal scroll: ${scroll > 0 ? `${scroll}px` : "none"}`,
-      );
-      if (scroll > 0)
-        failures.push(`${page.path} scrolls sideways on ${platform}`);
-      // No page shows when the app read the data.
-      const readAt =
-        (await tab.locator(".read-at").count()) +
-        (await tab.locator("body").innerText()).split("Read at").length -
-        1;
-      log.push(`"Read at" lines: ${readAt}`);
-      if (readAt > 0)
-        failures.push(`${page.path} has a "Read at" line on ${platform}`);
-      if (page.versions) {
-        const rows = await tab
-          .locator("table.grid tbody tr")
-          .evaluateAll((trs) =>
-            trs.map((tr) =>
-              [...tr.querySelectorAll("td")].map((td) => {
-                const text = td.innerText.replace(/\s+/g, " ").trim();
-                const shade = [...td.classList].find((c) => /^c[1-5]$/.test(c));
-                return shade ? `${text} [${shade}]` : text;
-              }),
-            ),
-          );
-        log.push(`version rows:\n${rows.map((r) => r.join(" | ")).join("\n")}`);
-        const names = rows.map((r) => r[0]);
-        const known = names.filter((n) => n !== "Unknown version");
-        const parse = (v) => v.split(".").map(Number);
-        const sorted = [...known].sort((a, b) => {
-          const [x, y] = [parse(a), parse(b)];
-          return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
-        });
-        const want = names.includes("Unknown version")
-          ? [...sorted, "Unknown version"]
-          : sorted;
-        if (
-          known.length === 0 ||
-          !known.every((v) => /^\d+\.\d+\.\d+$/.test(v)) ||
-          JSON.stringify(names) !== JSON.stringify(want)
-        )
-          failures.push(
-            `${page.path} versions are not newest first with Unknown version last on ${platform}`,
-          );
-        const unknownShaded = rows
-          .filter((r) => r[0] === "Unknown version")
-          .some((r) => r.some((cell) => / \[c[1-5]\]$/.test(cell)));
-        if (unknownShaded)
-          failures.push(`${page.path} shades the Unknown version row`);
-        if ((await tab.locator("main").innerText()).includes("NaN"))
-          failures.push(`${page.path} shows NaN on ${platform}`);
-        const current = await tab
-          .locator('[aria-labelledby="shade-label"] [aria-current="true"]')
-          .allTextContents();
-        log.push(`Shade by current: ${JSON.stringify(current)}`);
-        if (
-          JSON.stringify(current) !==
-          JSON.stringify([page.versions === "cost" ? "€ cost" : "craft time"])
-        )
-          failures.push(`${page.path} has the wrong Shade by link current`);
-        const notes = await tab.locator("p.note").allTextContents();
-        log.push(`notes: ${JSON.stringify(notes)}`);
-      }
-      if (page.shade) {
-        const rows = await tab.locator("tbody tr").evaluateAll((trs) =>
-          trs.map((tr) => ({
-            cells: [...tr.querySelectorAll("td")].map((td) =>
-              td.textContent.trim(),
-            ),
-            sessions: tr.getAttribute("data-sessions"),
-            title: tr.querySelector(".mix")?.getAttribute("title"),
-          })),
-        );
-        const expected = expectedRows().map((row) => ({
-          cells: row.cells,
-          sessions: row.sessions,
-          title: row[page.shade],
-        }));
-        log.push(
-          `rows: ${JSON.stringify(rows)}`,
-          `fixture totals: ${JSON.stringify(expected)}`,
-        );
-        if (JSON.stringify(rows) !== JSON.stringify(expected))
-          failures.push(
-            `${page.path} rows differ from the fixture totals on ${platform}`,
-          );
-        const current = await tab
-          .locator('[aria-labelledby="shade-label"] [aria-current="true"]')
-          .allTextContents();
-        log.push(`Shade by current: ${JSON.stringify(current)}`);
-        if (
-          JSON.stringify(current) !==
-          JSON.stringify([page.shade === "cost" ? "€ cost" : "craft time"])
-        )
-          failures.push(`${page.path} has the wrong Shade by link current`);
-        // Each project name links to its project page, with the shade choice.
-        const links = await tab
-          .locator("tbody td.name a")
-          .evaluateAll((as) => as.map((a) => a.getAttribute("href")));
-        const wantLinks = expectedRows().map(
-          (row) =>
-            `/projects/${row.repo}` +
-            (page.shade === "time" ? "?shade=time" : ""),
-        );
-        log.push(`project links: ${JSON.stringify(links)}`);
-        if (JSON.stringify(links) !== JSON.stringify(wantLinks))
-          failures.push(`${page.path} project links differ on ${platform}`);
-        if (platform === "desktop") {
-          const first = tab.locator("tbody td.name a").first();
-          const href = await first.getAttribute("href");
-          await first.click();
-          await tab.waitForURL((url) => url.pathname + url.search === href);
-          const heading = await tab.locator("h1").innerText();
-          log.push(
-            `click ${JSON.stringify(href)} -> heading ${JSON.stringify(heading)}`,
-          );
-          if (
-            !heading.startsWith(
-              expectedRows()[0].cells[0].replace(expectedRows()[0].repo, ""),
-            )
-          )
-            failures.push(
-              `${page.path} first project link opens the wrong page`,
-            );
-          await tab.goto(base + page.path);
-        }
-        const notes = await tab.locator("p.note").allTextContents();
-        log.push(`notes: ${JSON.stringify(notes)}`);
-      }
-      if (page.fold && platform === "desktop") {
-        // Fold a milestone, fold its plan, open the plan: the milestone stays folded.
-        const state = async (step) => {
-          const visible = await tab.locator("tbody tr:visible").count();
-          const expanded = await tab
-            .locator("tbody button.fold")
-            .evaluateAll((bs) =>
-              bs.map(
-                (b) =>
-                  `${b.getAttribute("aria-label")}=${b.getAttribute("aria-expanded")}`,
-              ),
-            );
-          const total = await tab.locator("tr.total td").nth(8).innerText();
-          log.push(
-            `fold: ${step}: visible rows ${visible}, Total ${total}, buttons ${JSON.stringify(expanded)}`,
-          );
-          return { visible, total, expanded };
-        };
-        const start = await state("on load");
-        await tab
-          .getByRole("button", {
-            name: "Fold Sample app v1: Reports",
-            exact: true,
-          })
-          .click();
-        const one = await state("after Fold Sample app v1: Reports");
-        await tab
-          .getByRole("button", {
-            name: "Fold Plan: Sample app v1",
-            exact: true,
-          })
-          .click();
-        const two = await state("after Fold Plan: Sample app v1");
-        await tab
-          .getByRole("button", {
-            name: "Open Plan: Sample app v1",
-            exact: true,
-          })
-          .click();
-        const three = await state("after Open Plan: Sample app v1");
-        await tab.reload();
-        const four = await state("after reload");
-        const ok =
-          start.expanded.every((e) => e.endsWith("=true")) &&
-          one.visible === start.visible - 3 &&
-          two.visible === start.visible - 11 &&
-          three.visible === one.visible &&
-          three.expanded.includes("Open Sample app v1: Reports=false") &&
-          four.visible === start.visible &&
-          four.expanded.every((e) => e.endsWith("=true")) &&
-          [one, two, three, four].every((s) => s.total === start.total);
-        if (!ok)
-          failures.push(`${page.path} folding does not behave as specified`);
-      }
-      if (page.project) {
-        const rows = await tab
-          .locator("tbody tr")
-          .evaluateAll((trs) =>
-            trs.map((tr) =>
-              [...tr.querySelectorAll("td")].map((td) =>
-                td.innerText.replace(/\s+/g, " ").trim(),
-              ),
-            ),
-          );
-        log.push(`grid rows: ${JSON.stringify(rows.map((r) => r[0]))}`);
-        const tiles = await tab.locator(".tile .v").allTextContents();
-        log.push(`tiles: ${JSON.stringify(tiles)}`);
-        const row = expectedRows().find((r) => r.repo === page.project);
-        const total = rows.at(-1);
-        const want = [
-          row.cells[2].replace(" *", ""),
-          row.cells[4],
-          row.cells[6],
-        ];
-        log.push(
-          `Total: ${JSON.stringify(total.slice(8))}, overview row: ${JSON.stringify(want)}`,
-        );
-        if (
-          total[0] !== "Total" ||
-          JSON.stringify(total.slice(8)) !== JSON.stringify(want)
-        )
-          failures.push(
-            `${page.path} Total differs from its overview row on ${platform}`,
-          );
-        if (
-          JSON.stringify(tiles) !==
-          JSON.stringify([
-            row.cells[2],
-            row.cells[4],
-            row.cells[6],
-            row.cells[7],
-          ])
-        )
-          failures.push(
-            `${page.path} tiles differ from its overview row on ${platform}`,
-          );
-        if (page.project === "vanoostrum/nap-time") {
-          const order = rows.map(
-            (r) => /^[A-Z]+-\d+/.exec(r[0])?.[0] ?? r[0].split(" ")[0],
-          );
-          const ORDER = [
-            "Plan:",
-            "NAP-100",
-            "NAP-107",
-            "NAP-108",
-            "Sample",
-            "NAP-104",
-            "NAP-105",
-            "NAP-106",
-            "Sample",
-            "NAP-101",
-            "NAP-102",
-            "NAP-103",
-            "Plan:",
-            "NAP-109",
-            "NAP-110",
-            "Single",
-            "NAP-111",
-            "NAP-112",
-            "No",
-            "Total",
-          ];
-          if (JSON.stringify(order) !== JSON.stringify(ORDER))
-            failures.push(
-              `${page.path} rows are not in the grouping order on ${platform}`,
-            );
-        }
-      }
-      await tab.screenshot({
-        path: join(dir, `app_${page.feature}_${platform}.png`),
-        fullPage: true,
-      });
-      await tab.goto(pathToFileURL(resolve(page.gallery)).href);
-      await tab.addStyleTag({ content: FONT_FACES });
-      await tab.evaluate(() => document.fonts.ready);
-      await tab.screenshot({
-        path: join(dir, `gallery_${page.feature}_${platform}.png`),
-        fullPage: true,
-      });
+    for (const { name: platform, width, height } of PLATFORMS) {
+      const tab = await browser.newPage({ viewport: { width, height } });
+      await checkCommon(tab, page, platform, log);
+      if (page.versions) await checkVersions(tab, page, platform, log);
+      if (page.shade) await checkProjectRows(tab, page, platform, log);
+      if (page.fold && platform === "desktop") await checkFold(tab, page, log);
+      if (page.project) await checkProjectPage(tab, page, platform, log);
+      await saveScreenshots(tab, page, platform, dir);
       await tab.close();
     }
     writeFileSync(join(dir, "transcript.txt"), log.join("\n") + "\n");
