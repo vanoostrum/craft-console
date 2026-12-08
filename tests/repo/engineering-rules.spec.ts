@@ -4,17 +4,7 @@ import { expect, test } from "@playwright/test";
 import { repoText, ROOT, section } from "./repo-text";
 
 const RULE_SECTIONS: Record<string, string[]> = {
-  Architecture: [
-    "One app, no backend.",
-    "No stored copy of the data.",
-    "No login code.",
-  ],
-  Data: [
-    "Readers picked by CONSOLE_DATA.",
-    "Register each fixture.",
-    "Only metadata.json.",
-    "One price table.",
-  ],
+  Data: ["Register each fixture."],
   "Tests and checks": [
     "No real calls in tests.",
     "A fixed clock for fixtures.",
@@ -99,7 +89,10 @@ const formatProblems = (text: string) => {
 
 const withLessons = () =>
   rules()
-    .replace("\n\n## Data\n", `\n${LESSON_RULE}\n\n## Data\n`)
+    .replace(
+      "\n\n## Tests and checks\n",
+      `\n${LESSON_RULE}\n\n## Tests and checks\n`,
+    )
     .replace(
       "\n## In CLAUDE.md\n",
       `\n## Lessons\n\n${LESSON_RULE}\n\n## In CLAUDE.md\n`,
@@ -151,6 +144,11 @@ test("a Metrics section sits between Lessons and In CLAUDE.md", () => {
 
 test("no rule replaces a rule of the profile or the shared rules", () => {
   expect(rules()).not.toContain("Replaces:");
+});
+
+// The ADRs already hold their decisions, so no rule repeats one (Theo, merge gate of PR 10).
+test("no rule repeats an ADR", () => {
+  expect(rules()).not.toContain("docs/adr/");
 });
 
 test("each path that a Source names exists in the repo", () => {
