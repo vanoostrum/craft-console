@@ -1,0 +1,50 @@
+import { expect, type Page } from "@playwright/test";
+
+// The checks of the page frame that the page tests share: the top bar, the
+// Shade by switch, the missing "Read at" line, and the missing-cost note.
+// Expected values are written by hand, not imported from `src/`.
+
+/** The note a page shows when the fixtures use a model that the price table lacks. */
+export const MISSING_COST_NOTE =
+  "* Some cost is missing: claude-opus-6 is not in the price table. Its tokens are left out of the cost.";
+
+/** The logo, both tabs with their hrefs, and `current` as the one current tab. */
+export async function expectTopBar(
+  page: Page,
+  current: "Projects" | "Craft versions",
+) {
+  await expect(page.locator("header .logo")).toHaveText("craft://console");
+  const tabs = page.getByRole("navigation", { name: "Main" });
+  await expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute(
+    "href",
+    "/",
+  );
+  await expect(
+    tabs.getByRole("link", { name: "Craft versions" }),
+  ).toHaveAttribute("href", "/versions");
+  await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText(current);
+}
+
+/** The Shade by switch links to `path` and `path?shade=time`, with `current` chosen. */
+export async function expectShadeSwitch(
+  page: Page,
+  path: string,
+  current: "€ cost" | "craft time",
+) {
+  const toggle = page.getByRole("group", { name: "Shade by" });
+  await expect(toggle.getByRole("link", { name: "€ cost" })).toHaveAttribute(
+    "href",
+    path,
+  );
+  await expect(
+    toggle.getByRole("link", { name: "craft time" }),
+  ).toHaveAttribute("href", `${path}?shade=time`);
+  await expect(toggle.locator('[aria-current="true"]')).toHaveText(current);
+}
+
+/** No page shows when the app read the data. */
+export async function expectNoReadAt(page: Page) {
+  await expect(page.locator(".read-at")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("Read at");
+}

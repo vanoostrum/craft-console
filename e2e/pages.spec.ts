@@ -1,25 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { noPageScroll, PLATFORMS } from "../tests/design/checks";
+import { expectNoReadAt, expectTopBar, MISSING_COST_NOTE } from "./page-frame";
 
 const BUCKET =
   "https://console.cloud.google.com/storage/browser/craft-transcripts";
-
-async function expectTopBar(
-  page: Page,
-  current: "Projects" | "Craft versions",
-) {
-  await expect(page.locator("header .logo")).toHaveText("craft://console");
-  const tabs = page.getByRole("navigation", { name: "Main" });
-  await expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute(
-    "href",
-    "/",
-  );
-  await expect(
-    tabs.getByRole("link", { name: "Craft versions" }),
-  ).toHaveAttribute("href", "/versions");
-  await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
-  await expect(tabs.locator('[aria-current="page"]')).toHaveText(current);
-}
 
 const COLUMNS = [
   "Project",
@@ -145,7 +129,7 @@ test.describe("Projects", () => {
       PHASE_NAMES.map((phase) => `p-${phase}`),
     );
     await expect(page.locator("p.note")).toHaveText([
-      "* Some cost is missing: claude-opus-6 is not in the price table. Its tokens are left out of the cost.",
+      MISSING_COST_NOTE,
       "Max share: your €93 Max plan for November, split over the projects by their cost this month. An estimate: it assumes all Max use is craft.",
     ]);
     await expect(page.locator("tr.raised, tr[aria-current]")).toHaveCount(0);
@@ -221,8 +205,7 @@ for (const path of [
   test(`${path} has no "Read at" line`, async ({ page }) => {
     await page.goto(path);
     await expect(page.locator("main h1")).toBeVisible();
-    await expect(page.locator(".read-at")).toHaveCount(0);
-    await expect(page.locator("body")).not.toContainText("Read at");
+    await expectNoReadAt(page);
     await expect(page.locator(".panel-head > h1")).toHaveCount(1);
   });
 

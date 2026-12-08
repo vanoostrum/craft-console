@@ -2,12 +2,14 @@
 // recorded, synthetic answers. The live e2e tests point the app at it with
 // CONSOLE_GCS_URL and CONSOLE_LINEAR_URL. Never copy real data here: the
 // repository is public.
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { z } from "zod";
 
 const BUCKET_PATH = "/storage/v1/b/craft-transcripts/o";
 
@@ -95,16 +97,50 @@ export function scenario(
   };
 }
 
+/**
+ * The scenario with session files that cannot be read added: each name joins
+ * the first listing page, and its body goes into the files.
+ */
+export function withUnreadable(
+  base: Scenario,
+  files: Record<string, string>,
+): Scenario {
+  const [first = [], ...rest] = base.pages;
+  return {
+    ...base,
+    pages: [[...first, ...Object.keys(files)], ...rest],
+    files: { ...base.files, ...files },
+  };
+}
+
+const EMPTY: Scenario = { pages: [[]], files: {}, tickets: {} };
+
+/** The part of a Linear GraphQL request body that the stub answers from. */
+const LinearBody = z.object({ variables: z.record(z.string(), z.string()) });
+
+type Reply = (status: number, json: unknown) => void;
+
 const STATUS_TEXT: Record<number, string> = {
+  400: "Bad Request",
   403: "Forbidden",
   404: "Not Found",
   500: "Internal Server Error",
 };
 
 export class LiveStub {
-  scenario: Scenario = { pages: [[]], files: {}, tickets: {} };
-  seen: SeenRequest[] = [];
+  private scenario: Scenario;
+  private seen: SeenRequest[] = [];
   private server!: Server;
+
+  /** A stub that answers from `scenario`, or from an empty bucket and Linear. */
+  constructor(scenario: Scenario = EMPTY) {
+    this.scenario = scenario;
+  }
+
+  /** Answer every request from now on from `scenario`. */
+  answer(scenario: Scenario): void {
+    this.scenario = scenario;
+  }
 
   get url(): string {
     return `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
@@ -116,30 +152,30 @@ export class LiveStub {
       req.on("data", (chunk) => (body += chunk));
       req.on("end", () => {
         const url = new URL(req.url ?? "/", "http://stub");
-        const answer = (status: number, json: unknown) => {
+        const reply: Reply = (status, json) => {
           res.writeHead(status, STATUS_TEXT[status] ?? "OK", {
             "content-type": "application/json",
           });
           res.end(typeof json === "string" ? json : JSON.stringify(json));
         };
         if (url.pathname === "/graphql")
-          return this.linear(req.headers.authorization, body, answer);
+          return this.linear(req.headers.authorization, body, reply);
         this.seen.push({
           api: "gcs",
           path: url.pathname + url.search,
           authorization: req.headers.authorization,
         });
-        if (url.pathname === BUCKET_PATH) return this.list(url, answer);
+        if (url.pathname === BUCKET_PATH) return this.list(url, reply);
         if (url.pathname.startsWith(BUCKET_PATH + "/")) {
           const name = decodeURIComponent(
             url.pathname.slice(BUCKET_PATH.length + 1),
           );
           const file = this.scenario.files[name];
-          if (file === undefined) return answer(404, { error: "not found" });
-          if (typeof file === "number") return answer(file, { error: "no" });
-          return answer(200, file);
+          if (file === undefined) return reply(404, { error: "not found" });
+          if (typeof file === "number") return reply(file, { error: "no" });
+          return reply(200, file);
         }
-        answer(404, { error: "unknown path" });
+        reply(404, { error: "unknown path" });
       });
     });
     await new Promise<void>((done) => this.server.listen(0, "127.0.0.1", done));
@@ -149,16 +185,17 @@ export class LiveStub {
     return new Promise((done) => this.server.close(() => done()));
   }
 
-  reads(api: "gcs" | "linear"): SeenRequest[] {
-    return this.seen.filter((r) => r.api === api);
+  /** The requests the stub got, of one API, or of both when `api` is left out. */
+  reads(api?: "gcs" | "linear"): SeenRequest[] {
+    return this.seen.filter((r) => api === undefined || r.api === api);
   }
 
-  private list(url: URL, answer: (status: number, json: unknown) => void) {
+  private list(url: URL, reply: Reply) {
     if (this.scenario.listStatus)
-      return answer(this.scenario.listStatus, { error: "refused" });
+      return reply(this.scenario.listStatus, { error: "refused" });
     const index = Number(url.searchParams.get("pageToken") ?? "0");
     const pages = this.scenario.pages;
-    answer(200, {
+    reply(200, {
       kind: "storage#objects",
       ...(index + 1 < pages.length ? { nextPageToken: String(index + 1) } : {}),
       ...(pages[index].length
@@ -171,11 +208,23 @@ export class LiveStub {
   private linear(
     authorization: string | undefined,
     body: string,
-    answer: (status: number, json: unknown) => void,
+    reply: Reply,
   ) {
-    const { variables } = JSON.parse(body) as {
-      variables: Record<string, string>;
-    };
+    let json: unknown;
+    try {
+      json = JSON.parse(body);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      return reply(400, {
+        errors: [{ message: "The Linear request body is not JSON." }],
+      });
+    }
+    const parsed = LinearBody.safeParse(json);
+    if (!parsed.success)
+      return reply(400, {
+        errors: [{ message: "The Linear request body has no variables map." }],
+      });
+    const { variables } = parsed.data;
     this.seen.push({
       api: "linear",
       path: "/graphql",
@@ -183,14 +232,14 @@ export class LiveStub {
       keys: Object.values(variables),
     });
     if (this.scenario.linearStatus)
-      return answer(this.scenario.linearStatus, {
+      return reply(this.scenario.linearStatus, {
         errors: [{ message: "refused" }],
       });
     const missing = Object.entries(variables).filter(
       ([, key]) => !this.scenario.tickets[key],
     );
     if (missing.length)
-      return answer(200, {
+      return reply(200, {
         errors: missing.map(([alias]) => ({
           message: "Entity not found: Issue",
           path: [alias],
@@ -198,7 +247,7 @@ export class LiveStub {
         })),
         data: null,
       });
-    answer(200, {
+    reply(200, {
       data: Object.fromEntries(
         Object.entries(variables).map(([alias, key]) => [
           alias,
@@ -222,7 +271,7 @@ export async function startLiveApp(
 ): Promise<App> {
   const port = await freePort();
   const root = resolve(".");
-  const child: ChildProcess = spawn("node", ["scripts/start.mjs"], {
+  const child = spawn("node", ["scripts/start.mjs"], {
     cwd: root,
     detached: true,
     env: {
@@ -242,12 +291,15 @@ export async function startLiveApp(
   let log = "";
   child.stdout?.on("data", (chunk) => (log += chunk));
   child.stderr?.on("data", (chunk) => (log += chunk));
+  await once(child, "spawn");
+  const { pid } = child;
+  if (pid === undefined) throw new Error("the live app has no process id");
   const url = `http://127.0.0.1:${port}`;
   const stop = () => {
     try {
-      process.kill(-child.pid!, "SIGTERM");
-    } catch {
-      // already stopped
+      process.kill(-pid, "SIGTERM");
+    } catch (error) {
+      if (!isNoSuchProcess(error)) throw error;
     }
   };
   for (let i = 0; i < 120; i++) {
@@ -262,6 +314,11 @@ export async function startLiveApp(
   }
   stop();
   throw new Error(`the live app did not start:\n${log}`);
+}
+
+/** The error `process.kill` throws when the process group has already stopped. */
+function isNoSuchProcess(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ESRCH";
 }
 
 export function freePort(): Promise<number> {
