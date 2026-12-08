@@ -1,0 +1,14 @@
+name: Setup
+description: Set up pnpm and Node from .nvmrc, then install the dependencies from the lockfile.
+
+runs:
+  using: "composite"
+  steps:
+    - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+    - name: Install
+      shell: bash
+      run: pnpm install --frozen-lockfile
