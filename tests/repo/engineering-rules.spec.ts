@@ -59,39 +59,42 @@ const bullets = (text: string, heading: string) =>
     .slice(1)
     .map((chunk) => `- ${chunk.trim()}`);
 
+const TAIL = ["Lessons", "Metrics", "In CLAUDE.md"];
+
+// The ways the headings of `text` break the section order of craft:rules.
+const orderProblems = (text: string) => {
+  const found = headings(text);
+  const tail = found.filter((heading) => TAIL.includes(heading));
+  const expected = TAIL.filter((heading) => tail.includes(heading));
+  return [
+    found.at(-1) !== "In CLAUDE.md" && "In CLAUDE.md is not last",
+    tail.join() !== expected.join() && `tail sections out of order: ${tail}`,
+    found.slice(-tail.length).join() !== tail.join() &&
+      "a topic section after the tail",
+  ].filter((problem) => typeof problem === "string");
+};
+
+// The rule bullets of `text` that have no bold name or no `Source:`.
+const bulletProblems = (text: string) =>
+  headings(text)
+    .filter((heading) => heading !== "In CLAUDE.md" && heading !== "Metrics")
+    .flatMap((heading) => bullets(text, heading))
+    .flatMap((bullet) => [
+      ...(/^- \*\*.+?\*\* /.test(bullet) ? [] : [`no bold name: ${bullet}`]),
+      ...(bullet.includes(" Source: ") ? [] : [`no source: ${bullet}`]),
+    ]);
+
 // The ways `text` breaks the `docs/engineering.md` format of craft:rules.
 const formatProblems = (text: string) => {
-  const problems: string[] = [];
   const lines = text.split("\n").filter(Boolean);
-  if (lines[0] !== "# Engineering rules") problems.push("no title");
-  if (
-    !lines[1]?.includes(
-      "project rules win over the `nextjs` profile and the shared rules",
-    )
-  )
-    problems.push("no layer line");
-  const found = headings(text);
-  const tail = found.filter((heading) =>
-    ["Lessons", "Metrics", "In CLAUDE.md"].includes(heading),
-  );
-  const expected = ["Lessons", "Metrics", "In CLAUDE.md"].filter((heading) =>
-    tail.includes(heading),
-  );
-  if (found.at(-1) !== "In CLAUDE.md")
-    problems.push("In CLAUDE.md is not last");
-  if (tail.join() !== expected.join())
-    problems.push(`tail sections out of order: ${tail}`);
-  if (found.slice(-tail.length).join() !== tail.join())
-    problems.push("a topic section after the tail");
-  for (const heading of found.filter(
-    (h) => h !== "In CLAUDE.md" && h !== "Metrics",
-  ))
-    for (const bullet of bullets(text, heading)) {
-      if (!/^- \*\*.+?\*\* /.test(bullet))
-        problems.push(`no bold name: ${bullet}`);
-      if (!bullet.includes(" Source: ")) problems.push(`no source: ${bullet}`);
-    }
-  return problems;
+  const layer =
+    "project rules win over the `nextjs` profile and the shared rules";
+  return [
+    ...(lines[0] === "# Engineering rules" ? [] : ["no title"]),
+    ...(lines[1]?.includes(layer) ? [] : ["no layer line"]),
+    ...orderProblems(text),
+    ...bulletProblems(text),
+  ];
 };
 
 const withLessons = () =>
