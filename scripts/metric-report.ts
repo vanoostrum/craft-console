@@ -362,6 +362,20 @@ const measureCrap = (root: string, tree: Tree) => {
 };
 
 // The number of lines of each of `files` that are in a clone with any file of `all`.
+// The lines of each file that are in a clone of the jscpd report.
+const clonedLines = (root: string, report: z.infer<typeof JscpdOutput>) => {
+  const base = realpathSync(root);
+  const cloned = new Map<string, Set<number>>();
+  for (const clone of report.duplicates)
+    for (const side of [clone.firstFile, clone.secondFile]) {
+      const path = relative(base, realpathSync(side.name));
+      const lines = cloned.get(path) ?? new Set<number>();
+      for (let line = side.start; line <= side.end; line++) lines.add(line);
+      cloned.set(path, lines);
+    }
+  return cloned;
+};
+
 const measureDuplication = (
   root: string,
   all: string[],
@@ -395,15 +409,7 @@ const measureDuplication = (
     );
     if (!parsed.success)
       return tree.gaps.set("duplication", "jscpd output did not parse");
-    const base = realpathSync(root);
-    const cloned = new Map<string, Set<number>>();
-    for (const clone of parsed.data.duplicates)
-      for (const side of [clone.firstFile, clone.secondFile]) {
-        const path = relative(base, realpathSync(side.name));
-        const lines = cloned.get(path) ?? new Set<number>();
-        for (let line = side.start; line <= side.end; line++) lines.add(line);
-        cloned.set(path, lines);
-      }
+    const cloned = clonedLines(root, parsed.data);
     for (const path of files)
       tree.values.set(
         key("duplication", path),
@@ -593,22 +599,28 @@ const toolGaps = (found: Tools) => {
 
 // One `Not measured:` line per metric that a missing tool or a failed run leaves out. A metric that
 // one tree could not measure is dropped from every tree, so no row compares a value with nothing.
+// The reasons each tree could not measure `metric`, as `<reason> at <tree> and <tree>`.
+const runGaps = (metric: Metric, trees: Record<string, Tree>) => {
+  const failed = new Map<string, string[]>();
+  for (const [name, tree] of Object.entries(trees)) {
+    const reason = tree.gaps.get(metric);
+    if (reason) failed.set(reason, [...(failed.get(reason) ?? []), name]);
+  }
+  return [...failed].map(([why, at]) => `${why} at ${at.join(" and ")}`);
+};
+
+const dropMetric = (metric: Metric, trees: Record<string, Tree>) => {
+  for (const tree of Object.values(trees))
+    for (const row of tree.values.keys())
+      if (row.startsWith(`${metric}\t`)) tree.values.delete(row);
+};
+
 const notMeasured = (found: Tools, trees: Record<string, Tree>) => {
   const lines: string[] = [];
   const gaps = toolGaps(found);
   for (const metric of METRICS) {
-    const failed = new Map<string, string[]>();
-    for (const [name, tree] of Object.entries(trees)) {
-      const reason = tree.gaps.get(metric);
-      if (reason) failed.set(reason, [...(failed.get(reason) ?? []), name]);
-    }
-    for (const tree of Object.values(trees))
-      if (failed.size)
-        for (const row of tree.values.keys())
-          if (row.startsWith(`${metric}\t`)) tree.values.delete(row);
-    const reasons = [...failed].map(
-      ([why, at]) => `${why} at ${at.join(" and ")}`,
-    );
+    const reasons = runGaps(metric, trees);
+    if (reasons.length) dropMetric(metric, trees);
     const reason = gaps.get(metric) ?? reasons.join("; ");
     if (reason) lines.push(`Not measured: ${metric} — ${reason}`);
   }
