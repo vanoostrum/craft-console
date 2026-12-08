@@ -146,7 +146,7 @@ test("no rule replaces a rule of the profile or the shared rules", () => {
   expect(rules()).not.toContain("Replaces:");
 });
 
-// The ADRs already hold their decisions, so no rule repeats one (Theo, merge gate of PR 10).
+// The ADRs already hold their decisions, so no rule repeats one (owner feedback at the merge gate of PR 10).
 test("no rule repeats an ADR", () => {
   expect(rules()).not.toContain("docs/adr/");
 });
