@@ -34,6 +34,10 @@ export type Scenario = {
   listStatus?: number;
   /** Answer every Linear request with this HTTP status. */
   linearStatus?: number;
+  /** Answer every listing request with status 200 and this raw body. */
+  listBody?: string;
+  /** Answer every Linear request with status 200 and this raw body. */
+  linearBody?: string;
 };
 
 export type SeenRequest = {
@@ -193,6 +197,8 @@ export class LiveStub {
   private list(url: URL, reply: Reply) {
     if (this.scenario.listStatus)
       return reply(this.scenario.listStatus, { error: "refused" });
+    if (this.scenario.listBody !== undefined)
+      return reply(200, this.scenario.listBody);
     const index = Number(url.searchParams.get("pageToken") ?? "0");
     const pages = this.scenario.pages;
     reply(200, {
@@ -235,6 +241,8 @@ export class LiveStub {
       return reply(this.scenario.linearStatus, {
         errors: [{ message: "refused" }],
       });
+    if (this.scenario.linearBody !== undefined)
+      return reply(200, this.scenario.linearBody);
     const missing = Object.entries(variables).filter(
       ([, key]) => !this.scenario.tickets[key],
     );
@@ -271,23 +279,27 @@ export async function startLiveApp(
 ): Promise<App> {
   const port = await freePort();
   const root = resolve(".");
-  const child = spawn("node", ["scripts/start.ts"], {
-    cwd: root,
-    detached: true,
-    env: {
-      PATH: `${join(root, "node_modules/.bin")}:${process.env.PATH}`,
-      NODE_ENV: "production",
-      CONSOLE_DATA: "live",
-      CONSOLE_GCS_URL: stub.url,
-      CONSOLE_LINEAR_URL: stub.url,
-      LINEAR_API_KEY: "",
-      GCS_CREDENTIALS_JSON: "",
-      GOOGLE_APPLICATION_CREDENTIALS: "",
-      HOME: mkdtempSync(join(tmpdir(), "console-home-")),
-      PORT: String(port),
-      ...env,
+  const child = spawn(
+    "node",
+    ["--conditions=react-server", "scripts/start.ts"],
+    {
+      cwd: root,
+      detached: true,
+      env: {
+        PATH: `${join(root, "node_modules/.bin")}:${process.env.PATH}`,
+        NODE_ENV: "production",
+        CONSOLE_DATA: "live",
+        CONSOLE_GCS_URL: stub.url,
+        CONSOLE_LINEAR_URL: stub.url,
+        LINEAR_API_KEY: "",
+        GCS_CREDENTIALS_JSON: "",
+        GOOGLE_APPLICATION_CREDENTIALS: "",
+        HOME: mkdtempSync(join(tmpdir(), "console-home-")),
+        PORT: String(port),
+        ...env,
+      },
     },
-  });
+  );
   let log = "";
   child.stdout?.on("data", (chunk) => (log += chunk));
   child.stderr?.on("data", (chunk) => (log += chunk));

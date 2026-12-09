@@ -1,7 +1,9 @@
-// `pnpm start`: check CONSOLE_DATA, CONSOLE_MAX_PLAN_EUR, and CONSOLE_NOW, then start the built app. A wrong value
-// stops here with a non-zero status, before the server serves a request.
-// Node 22.18+ runs this file with its built-in type stripping (see `engines`).
+// `pnpm start`: check every setting that consoleSettings parses, such as CONSOLE_DATA, CONSOLE_MAX_PLAN_EUR, CONSOLE_NOW,
+// CONSOLE_GCS_URL, and CONSOLE_LINEAR_URL, then start the built app. A wrong value stops here with a non-zero status,
+// before the server serves a request.
 import { spawn } from "node:child_process";
+// Node 22.18+ loads the .ts file with its built-in type stripping (see engines). The start script runs Node with
+// --conditions=react-server, so server-only loads.
 import { consoleSettings } from "../src/lib/console-data.ts";
 
 try {

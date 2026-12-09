@@ -1,5 +1,6 @@
+import "server-only";
 import { cachedRead, type Cached } from "./cached-read";
-import { parseDataSource } from "./console-data";
+import { consoleSettings, type ConsoleSettings } from "./console-data";
 import { fixtureReaders } from "./fixture-readers";
 import { liveReaders } from "./live-readers";
 import type { Readers, Ticket } from "./readers";
@@ -7,14 +8,11 @@ import { ticketKeys } from "./projects";
 import type { SessionMetadata } from "./session-metadata";
 
 /**
- * The readers for `CONSOLE_DATA`. The start check in `scripts/start.ts` checks
- * the same value, so a wrong value never shows fixture data.
+ * The readers for the data source in settings. The start check in scripts/start.ts
+ * parses the same settings, so a wrong value never shows fixture data.
  */
-export function selectReaders(
-  value: string | undefined,
-  env: Record<string, string | undefined> = process.env,
-): Readers {
-  return parseDataSource(value) === "live" ? liveReaders(env) : fixtureReaders;
+export function selectReaders(settings: ConsoleSettings): Readers {
+  return settings.source === "live" ? liveReaders(settings) : fixtureReaders;
 }
 
 /** One read of the data source: the sessions, the unreadable session files, and the tickets they name. */
@@ -49,8 +47,6 @@ let projects: (() => Promise<Cached<ProjectsRead>>) | undefined;
 
 /** The read for the Projects page and the project pages, kept for 5 minutes. A failed read throws a `ReadError` and is not kept. */
 export function projectsRead(): Promise<Cached<ProjectsRead>> {
-  projects ??= cachedRead(() =>
-    readProjects(selectReaders(process.env.CONSOLE_DATA)),
-  );
+  projects ??= cachedRead(() => readProjects(selectReaders(consoleSettings())));
   return projects();
 }

@@ -36,7 +36,7 @@ const time = (seconds: number | null) =>
  * of a failed read. One read per request.
  */
 const loadProject = cache(async (repo: string) => {
-  const settings = consoleSettings(process.env);
+  const settings = consoleSettings();
   let read;
   try {
     read = await projectsRead();

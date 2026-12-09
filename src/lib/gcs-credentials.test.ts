@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { consoleSettings } from "./console-data";
 import { gcsAuth } from "./gcs-credentials";
 
 // Synthetic credentials only: a key generated here, and a fake refresh token.
@@ -85,11 +86,11 @@ describe("gcsAuth: which credential it uses", () => {
   it("uses GCS_CREDENTIALS_JSON first, even with an ADC file", async () => {
     const google = tokenEndpoint(token);
     const headers = await gcsAuth(
-      {
+      consoleSettings({
         GCS_CREDENTIALS_JSON: JSON.stringify(serviceAccount),
         GOOGLE_APPLICATION_CREDENTIALS: file(JSON.stringify(authorizedUser)),
         HOME: home(JSON.stringify(authorizedUser)),
-      },
+      }),
       { fetch: google.fetch },
     )();
     expect(headers).toEqual({ Authorization: "Bearer synthetic-token" });
@@ -102,10 +103,10 @@ describe("gcsAuth: which credential it uses", () => {
   it("uses the file that GOOGLE_APPLICATION_CREDENTIALS names", async () => {
     const google = tokenEndpoint(token);
     const headers = await gcsAuth(
-      {
+      consoleSettings({
         GOOGLE_APPLICATION_CREDENTIALS: file(JSON.stringify(authorizedUser)),
         HOME: home(),
-      },
+      }),
       { fetch: google.fetch },
     )();
     expect(headers).toEqual({ Authorization: "Bearer synthetic-token" });
@@ -115,7 +116,7 @@ describe("gcsAuth: which credential it uses", () => {
   it("uses the gcloud ADC file in HOME", async () => {
     const google = tokenEndpoint(token);
     const headers = await gcsAuth(
-      { HOME: home(JSON.stringify(authorizedUser)) },
+      consoleSettings({ HOME: home(JSON.stringify(authorizedUser)) }),
       { fetch: google.fetch },
     )();
     expect(headers).toEqual({ Authorization: "Bearer synthetic-token" });
@@ -136,10 +137,9 @@ describe("gcsAuth: which credential it uses", () => {
     "sends no header and does not fail with no ADC file: %s",
     async (_, env) => {
       const google = tokenEndpoint(token);
-      const headers = await gcsAuth(
-        { ...env, HOME: home() },
-        { fetch: google.fetch },
-      )();
+      const headers = await gcsAuth(consoleSettings({ ...env, HOME: home() }), {
+        fetch: google.fetch,
+      })();
       expect(headers).toEqual({});
       expect(google.calls).toHaveLength(0);
     },
@@ -166,10 +166,9 @@ describe("gcsAuth: credential failures have a fixed reason with no secret", () =
   ])("GCS_CREDENTIALS_JSON that is %s", async (_, value) => {
     const google = tokenEndpoint(token);
     const error = await failure(
-      gcsAuth(
-        { GCS_CREDENTIALS_JSON: value, HOME: home() },
-        { fetch: google.fetch },
-      )(),
+      gcsAuth(consoleSettings({ GCS_CREDENTIALS_JSON: value, HOME: home() }), {
+        fetch: google.fetch,
+      })(),
     );
     expect(error.message).toBe(INVALID_KEY);
     expectNoSecret(error);
@@ -193,7 +192,10 @@ describe("gcsAuth: credential failures have a fixed reason with no secret", () =
     );
     const error = await failure(
       gcsAuth(
-        { GCS_CREDENTIALS_JSON: JSON.stringify(serviceAccount), HOME: home() },
+        consoleSettings({
+          GCS_CREDENTIALS_JSON: JSON.stringify(serviceAccount),
+          HOME: home(),
+        }),
         { fetch: google.fetch },
       )(),
     );
@@ -209,7 +211,10 @@ describe("gcsAuth: credential failures have a fixed reason with no secret", () =
     });
     const error = await failure(
       gcsAuth(
-        { GCS_CREDENTIALS_JSON: JSON.stringify(serviceAccount), HOME: home() },
+        consoleSettings({
+          GCS_CREDENTIALS_JSON: JSON.stringify(serviceAccount),
+          HOME: home(),
+        }),
         { fetch: google.fetch },
       )(),
     );
@@ -225,7 +230,9 @@ describe("gcsAuth: credential failures have a fixed reason with no secret", () =
   ])("an ADC file that is %s", async (_, content) => {
     const google = tokenEndpoint(token);
     const error = await failure(
-      gcsAuth({ HOME: home(content) }, { fetch: google.fetch })(),
+      gcsAuth(consoleSettings({ HOME: home(content) }), {
+        fetch: google.fetch,
+      })(),
     );
     expect(error.message).toBe(ADC_FAILED);
     expectNoSecret(error);
@@ -241,10 +248,9 @@ describe("gcsAuth: credential failures have a fixed reason with no secret", () =
         }),
     );
     const error = await failure(
-      gcsAuth(
-        { HOME: home(JSON.stringify(authorizedUser)) },
-        { fetch: google.fetch },
-      )(),
+      gcsAuth(consoleSettings({ HOME: home(JSON.stringify(authorizedUser)) }), {
+        fetch: google.fetch,
+      })(),
     );
     expect(error.message).toBe(
       "could not get a Google access token: 400 Bad Request",
