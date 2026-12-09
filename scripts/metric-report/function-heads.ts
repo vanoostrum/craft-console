@@ -1,5 +1,6 @@
 // The TypeScript head mapping: each function that ESLint reports, by its head, with its `Where`.
 import ts from "typescript";
+import { z } from "zod";
 
 // The ESLint node types of a function; a class field initializer or static block is no function.
 const FUNCTION_NODES = new Set([
@@ -18,14 +19,22 @@ export type Fn = {
   complexity: number;
 };
 
-// The fields of an ESLint message that name a function and its complexity.
-type ComplexityMessage = {
-  ruleId: string | null;
-  line: number;
-  column: number;
-  nodeType?: string | null;
-  message: string;
-};
+// The JSON output of ESLint, as `tool-runs.ts` reads it.
+export const EslintOutput = z.array(
+  z.object({
+    filePath: z.string(),
+    messages: z.array(
+      z.object({
+        ruleId: z.string().nullable(),
+        line: z.number(),
+        column: z.number(),
+        nodeType: z.string().nullable().optional(),
+        message: z.string(),
+      }),
+    ),
+  }),
+);
+type EslintMessage = z.infer<typeof EslintOutput>[number]["messages"][number];
 
 // The position where ESLint's `complexity` message puts the head of `node`.
 const headOf = (node: ts.FunctionLikeDeclaration, source: ts.SourceFile) => {
@@ -115,7 +124,7 @@ const withWhere = (path: string, functions: Omit<Fn, "where">[]): Fn[] => {
 export const functionsOf = (
   path: string,
   text: string,
-  messages: ComplexityMessage[],
+  messages: EslintMessage[],
 ) => {
   const heads = functionHeads(path, text);
   const found: Omit<Fn, "where">[] = [];

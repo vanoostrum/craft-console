@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { z } from "zod";
-import { type Fn, functionsOf } from "./function-heads.ts";
+import { EslintOutput, type Fn, functionsOf } from "./function-heads.ts";
 
 export const METRICS = [
   "complexity",
@@ -26,20 +26,6 @@ const MIN_TOKENS = "50";
 export const TESTS = /^(e2e|tests)\/|\.test\.ts$/;
 export const NO_CRAP = /^(src\/app|scripts|e2e|tests)\/|\.test\.ts$/;
 
-const EslintOutput = z.array(
-  z.object({
-    filePath: z.string(),
-    messages: z.array(
-      z.object({
-        ruleId: z.string().nullable(),
-        line: z.number(),
-        column: z.number(),
-        nodeType: z.string().nullable().optional(),
-        message: z.string(),
-      }),
-    ),
-  }),
-);
 const CoverageOutput = z.record(
   z.string(),
   z.object({
