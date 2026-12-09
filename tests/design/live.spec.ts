@@ -7,7 +7,7 @@ import {
   withUnreadable,
   type Scenario,
 } from "../../e2e/live-stub";
-import { onePrimary, pageChecks, PLATFORMS } from "./checks";
+import { PLATFORMS, screenChecks } from "./checks";
 
 // Projects and Craft versions on CONSOLE_DATA=live, against the synthetic
 // stub, in the states the fixtures cannot reach: empty, error, and skipped
@@ -45,11 +45,7 @@ for (const state of STATES)
             await page.setViewportSize(platform);
             await page.goto(app.url + route);
             await expect(page.locator(state.expect).first()).toBeVisible();
-            const where = `${route} (live, ${state.name})`;
-            expect([
-              ...(await pageChecks(page, where)),
-              ...(await onePrimary(page, where)),
-            ]).toEqual([]);
+            expect(await screenChecks(page, `${route} (live, ${state.name})`)).toEqual([]);
           }
       } finally {
         app.stop();

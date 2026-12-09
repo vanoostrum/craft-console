@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { contrast, noPageScroll, onePrimary, visibility } from "./checks";
+import { contrast, focusOutline, noPageScroll, onePrimary, visibility } from "./checks";
 
 // No real page or route fails a check, so these synthetic pages prove that
 // each check fails, and that its message names the page, the width, the
@@ -67,34 +67,49 @@ test("text below AA fails with its ratio and colours", async ({ page }) => {
   ]);
 });
 
-test("text cut by an overflow: hidden ancestor, and a link of zero size, fail", async ({ page }) => {
+test("text cut by an overflow: hidden ancestor fails", async ({ page }) => {
   await synthetic(
     page,
     1280,
-    ".clip { width: 40px; overflow: hidden; white-space: nowrap; } .clip span { display: inline-block; } .none { display: inline-block; width: 0; height: 0; overflow: hidden; }",
-    `<div class="clip"><span>A long label that is cut</span></div><a class="none" href="#">Hidden link</a>`,
+    ".clip { width: 40px; overflow: hidden; white-space: nowrap; } .clip span { display: inline-block; }",
+    `<div class="clip"><span>A long label that is cut</span></div>`,
   );
   const failures = await visibility(page, "synthetic clip");
-  expect(failures).toHaveLength(2);
+  expect(failures).toHaveLength(1);
   expect(failures[0]).toMatch(
     /^synthetic clip at 1280px: span "A long label that is cut": cut by div\.clip "A long label that is cut": box 0,0 \d+×15 outside 0,0 40×15$/,
   );
-  expect(failures[1]).toBe('synthetic clip at 1280px: a.none "Hidden link": box 0×0');
 });
 
-test("text with opacity 0 or visibility hidden fails, and text under [hidden] is not checked", async ({
-  page,
-}) => {
+test("a link of zero size fails", async ({ page }) => {
   await synthetic(
     page,
     1280,
-    ".ghost { opacity: 0; } .gone { visibility: hidden; }",
-    `<div class="ghost"><p>Faded</p></div><p class="gone">Gone</p><table><tr hidden><td>Folded row</td></tr></table>`,
+    ".none { display: inline-block; width: 0; height: 0; overflow: hidden; }",
+    `<a class="none" href="#">Hidden link</a>`,
   );
+  expect(await visibility(page, "synthetic clip")).toEqual([
+    'synthetic clip at 1280px: a.none "Hidden link": box 0×0',
+  ]);
+});
+
+test("text under an ancestor with opacity 0 fails", async ({ page }) => {
+  await synthetic(page, 1280, ".ghost { opacity: 0; }", `<div class="ghost"><p>Faded</p></div>`);
   expect(await visibility(page, "synthetic ghost")).toEqual([
     'synthetic ghost at 1280px: p "Faded": opacity 0 on div.ghost "Faded"',
+  ]);
+});
+
+test("text with visibility hidden fails", async ({ page }) => {
+  await synthetic(page, 1280, ".gone { visibility: hidden; }", `<p class="gone">Gone</p>`);
+  expect(await visibility(page, "synthetic ghost")).toEqual([
     'synthetic ghost at 1280px: p.gone "Gone": visibility hidden',
   ]);
+});
+
+test("text under [hidden] is not checked", async ({ page }) => {
+  await synthetic(page, 1280, "", `<table><tr hidden><td>Folded row</td></tr></table>`);
+  expect(await visibility(page, "synthetic ghost")).toEqual([]);
 });
 
 const ACCENT = ":root { --accent: #7fb0ff; } .primary { background: var(--accent); color: #0f1115; padding: 6px 12px; }";
@@ -117,5 +132,58 @@ test("a primary action that does not stand out fails", async ({ page }) => {
     'synthetic flat at 1280px: .primary "Flat": fill #14171d on #0f1115 is 1.05:1, needs 3:1',
     'synthetic flat at 1280px: .primary "Flat": label #4a505c on #14171d is 2.22:1, needs 4.5:1',
     'synthetic flat at 1280px: .primary "Flat" does not stand out: span.badge has the accent rgb(127, 176, 255) as its background too',
+  ]);
+});
+
+// The focus outline of design/components/links.html: solid 2px in the accent,
+// offset 2px, radius 2px.
+const FOCUS =
+  ":root { --accent: #7fb0ff; } a, button { color: #7fb0ff; background: none; border: 0; font: inherit; border-radius: 2px; } :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }";
+
+test("a link with the wrong focus outline fails", async ({ page }) => {
+  await synthetic(
+    page,
+    1280,
+    `${FOCUS} .dull:focus-visible { outline: 1px dotted #4a505c; }`,
+    `<a href="#">Good</a> <a class="dull" href="#">Dull</a>`,
+  );
+  expect(await focusOutline(page, "synthetic focus")).toEqual([
+    'synthetic focus at 1280px: a.dull "Dull": outline dotted 1px rgb(74, 80, 92), needs solid 2px rgb(127, 176, 255)',
+  ]);
+});
+
+test("a visible link that Tab never reaches fails", async ({ page }) => {
+  await synthetic(page, 1280, FOCUS, `<a href="#">Good</a> <a href="#" tabindex="-1">Skipped</a>`);
+  expect(await focusOutline(page, "synthetic focus")).toEqual([
+    'synthetic focus at 1280px: a "Skipped": never reached by Tab',
+  ]);
+});
+
+test("a .panel that scrolls sideways is a Tab stop that is not judged, and a link on the same page still is", async ({
+  page,
+}) => {
+  await synthetic(
+    page,
+    390,
+    `${FOCUS} ${PANEL} .dull:focus-visible { outline-style: dashed; }`,
+    `${PANEL_BODY}<a class="dull" href="#">Dull</a>`,
+  );
+  // Chrome makes the panel, which has no link inside, the first Tab stop.
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".panel")).toBeFocused();
+  expect(await focusOutline(page, "synthetic panel")).toEqual([
+    'synthetic panel at 390px: a.dull "Dull": outline dashed 2px rgb(127, 176, 255), needs solid 2px rgb(127, 176, 255)',
+  ]);
+});
+
+test("a focus failure on an icon button with no text names its aria-label", async ({ page }) => {
+  await synthetic(
+    page,
+    1280,
+    `${FOCUS} .fold:focus-visible { outline-offset: 0; }`,
+    `<button class="fold" aria-label="Fold Plan: alpha"></button>`,
+  );
+  expect(await focusOutline(page, "synthetic icon")).toEqual([
+    'synthetic icon at 1280px: button.fold "Fold Plan: alpha": outline offset 0px, needs 2px',
   ]);
 });

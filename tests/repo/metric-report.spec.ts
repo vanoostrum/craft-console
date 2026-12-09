@@ -420,9 +420,9 @@ for (const where of ["base", "head"])
     }
   });
 
-test("without jscpd and with an uncommitted change, it says so and measures the change", () => {
+test("with an uncommitted change, the head line says dirty and the report measures the change", () => {
   test.setTimeout(240_000);
-  const dir = makeRepo(BASE, HEAD, ["jscpd"]);
+  const dir = makeRepo(BASE, HEAD);
   try {
     write(dir, {
       "src/lib/added.ts":
@@ -431,14 +431,24 @@ test("without jscpd and with an uncommitted change, it says so and measures the 
     const output = report(dir, "--base", "main");
     const sha = git(dir, "rev-parse", "HEAD").trim();
     expect(output.split("\n")[0]).toBe(`Head: ${sha}-dirty`);
+    expect(rowsOf(output, "src/lib/added.ts:fresh")[0]).toBe(
+      `| complexity | src/lib/added.ts:fresh | ${NEW} | 2 |`,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("without jscpd, the report says duplication is not measured and has no duplication rows", () => {
+  test.setTimeout(240_000);
+  const dir = makeRepo(BASE, HEAD, ["jscpd"]);
+  try {
+    const output = report(dir, "--base", "main");
     expect(output.split("\n")[1]).not.toContain("jscpd");
     expect(output).toContain("Not measured: duplication — jscpd not installed");
     expect(
       rows(output).filter((row) => row.startsWith("| duplication ")),
     ).toEqual([]);
-    expect(rowsOf(output, "src/lib/added.ts:fresh")[0]).toBe(
-      `| complexity | src/lib/added.ts:fresh | ${NEW} | 2 |`,
-    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -98,7 +98,7 @@ const withLessons = () =>
       `\n## Lessons\n\n${LESSON_RULE}\n\n## In CLAUDE.md\n`,
     );
 
-test("the rules start with the title and the line that puts the project rules first", () => {
+test("docs/engineering.md passes every format check: the title, the layer line, the section order, and the bullets", () => {
   expect(formatProblems(rules())).toEqual([]);
 });
 
