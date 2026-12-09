@@ -50,6 +50,10 @@ case "${1:-}" in
     CONSOLE_NOW="$now" node --conditions=react-server "$here/drive.mjs" "http://127.0.0.1:$port" "$state/evidence"
     node "$here/states.mjs" "$state/evidence"
     ;;
+  error)
+    # Its own app on the build of launch, with a wrong setting: see error.mjs.
+    node "$here/error.mjs" "$state/evidence"
+    ;;
   live)
     # A fresh app on live data, so its first Projects request makes a fresh read.
     mkdir -p "$state"
@@ -68,7 +72,7 @@ case "${1:-}" in
     echo "stopped run $run"
     ;;
   *)
-    echo "usage: console-verify launch|drive|live|cleanup" >&2
+    echo "usage: console-verify launch|drive|error|live|cleanup" >&2
     exit 2
     ;;
 esac

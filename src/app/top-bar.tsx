@@ -10,7 +10,8 @@ export function TopBar({
   current,
   tools,
 }: {
-  current: (typeof TABS)[number]["href"];
+  /** The tab of this page. With none, as on the error page, no tab is current. */
+  current?: (typeof TABS)[number]["href"];
   /** Controls at the right of the bar, such as the Shade by switch. */
   tools?: ReactNode;
 }) {

@@ -4,7 +4,7 @@ import { ShadeSwitch } from "./shade-switch";
 import { TopBar } from "./top-bar";
 
 /**
- * The frame of every page: the top bar with its current tab, the Shade by
+ * The frame of every page: the top bar with its current tab, if any, the Shade by
  * switch of `shade.path` when the page shades, and `children` in main. It has
  * no hooks, so Server and Client Components both use it.
  */
@@ -13,7 +13,7 @@ export function PageFrame({
   shade,
   children,
 }: {
-  current: Parameters<typeof TopBar>[0]["current"];
+  current?: Parameters<typeof TopBar>[0]["current"];
   shade?: { path: string; current: ShadeBy };
   children: ReactNode;
 }) {

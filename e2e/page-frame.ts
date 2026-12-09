@@ -8,10 +8,13 @@ import { expect, type Page } from "@playwright/test";
 export const MISSING_COST_NOTE =
   "* Some cost is missing: claude-opus-6 is not in the price table. Its tokens are left out of the cost.";
 
-/** The logo, both tabs with their hrefs, and `current` as the one current tab. */
+/**
+ * The logo, both tabs with their hrefs, and `current` as the one current tab,
+ * or no current tab when `current` is null, as on the error page.
+ */
 export async function expectTopBar(
   page: Page,
-  current: "Projects" | "Craft versions",
+  current: "Projects" | "Craft versions" | null,
 ) {
   await expect(page.locator("header .logo")).toHaveText("craft://console");
   const tabs = page.getByRole("navigation", { name: "Main" });
@@ -22,8 +25,10 @@ export async function expectTopBar(
   await expect(
     tabs.getByRole("link", { name: "Craft versions" }),
   ).toHaveAttribute("href", "/versions");
-  await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
-  await expect(tabs.locator('[aria-current="page"]')).toHaveText(current);
+  const currentTab = tabs.locator('[aria-current="page"]');
+  if (current === null) return expect(currentTab).toHaveCount(0);
+  await expect(currentTab).toHaveCount(1);
+  await expect(currentTab).toHaveText(current);
 }
 
 /** The Shade by switch links to `path` and `path?shade=time`, with `current` chosen. */

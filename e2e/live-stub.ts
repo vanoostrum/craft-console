@@ -2,14 +2,13 @@
 // recorded, synthetic answers. The live e2e tests point the app at it with
 // CONSOLE_GCS_URL and CONSOLE_LINEAR_URL. Never copy real data here: the
 // repository is public.
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { mkdtempSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { z } from "zod";
+import { startApp, type App } from "./app-server.ts";
 
 const BUCKET_PATH = "/storage/v1/b/craft-transcripts/o";
 
@@ -266,79 +265,27 @@ export class LiveStub {
   }
 }
 
-export type App = { url: string; log: () => string; stop: () => void };
-
 /**
  * Start the built app on CONSOLE_DATA=live against the stub, on a free port,
  * with every credential blank and an empty HOME, so no credential of the
  * machine that runs the tests reaches the stub.
  */
-export async function startLiveApp(
+export function startLiveApp(
   stub: LiveStub,
   env: Record<string, string> = {},
 ): Promise<App> {
-  const port = await freePort();
-  const root = resolve(".");
-  const child = spawn(
-    "node",
+  return startApp(
+    "live app",
     ["--conditions=react-server", "scripts/start.ts"],
     {
-      cwd: root,
-      detached: true,
-      env: {
-        PATH: `${join(root, "node_modules/.bin")}:${process.env.PATH}`,
-        NODE_ENV: "production",
-        CONSOLE_DATA: "live",
-        CONSOLE_GCS_URL: stub.url,
-        CONSOLE_LINEAR_URL: stub.url,
-        LINEAR_API_KEY: "",
-        GCS_CREDENTIALS_JSON: "",
-        GOOGLE_APPLICATION_CREDENTIALS: "",
-        HOME: mkdtempSync(join(tmpdir(), "console-home-")),
-        PORT: String(port),
-        ...env,
-      },
+      CONSOLE_DATA: "live",
+      CONSOLE_GCS_URL: stub.url,
+      CONSOLE_LINEAR_URL: stub.url,
+      LINEAR_API_KEY: "",
+      GCS_CREDENTIALS_JSON: "",
+      GOOGLE_APPLICATION_CREDENTIALS: "",
+      HOME: mkdtempSync(join(tmpdir(), "console-home-")),
+      ...env,
     },
   );
-  let log = "";
-  child.stdout?.on("data", (chunk) => (log += chunk));
-  child.stderr?.on("data", (chunk) => (log += chunk));
-  await once(child, "spawn");
-  const { pid } = child;
-  if (pid === undefined) throw new Error("the live app has no process id");
-  const url = `http://127.0.0.1:${port}`;
-  const stop = () => {
-    try {
-      process.kill(-pid, "SIGTERM");
-    } catch (error) {
-      if (!isNoSuchProcess(error)) throw error;
-    }
-  };
-  for (let i = 0; i < 120; i++) {
-    try {
-      if ((await fetch(`${url}/api/health`)).ok)
-        return { url, log: () => log, stop };
-    } catch {
-      // not up yet
-    }
-    if (child.exitCode !== null) break;
-    await new Promise((done) => setTimeout(done, 250));
-  }
-  stop();
-  throw new Error(`the live app did not start:\n${log}`);
-}
-
-/** The error `process.kill` throws when the process group has already stopped. */
-function isNoSuchProcess(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ESRCH";
-}
-
-export function freePort(): Promise<number> {
-  return new Promise((done) => {
-    const server = createServer();
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as AddressInfo;
-      server.close(() => done(port));
-    });
-  });
 }

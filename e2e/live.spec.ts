@@ -1,13 +1,12 @@
 import { expect, test as base, type Page } from "@playwright/test";
+import { freePort, type App } from "./app-server";
 import {
-  freePort,
   LiveStub,
   scenario,
   session,
   startLiveApp,
   ticket,
   withUnreadable,
-  type App,
 } from "./live-stub";
 import { expectNoReadAt } from "./page-frame";
 

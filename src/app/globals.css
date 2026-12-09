@@ -141,6 +141,7 @@ button:focus-visible {
   color: var(--bg);
   border: 1px solid var(--accent);
   border-radius: 6px;
+  cursor: pointer;
 }
 .primary:hover {
   background: var(--accent-hover);
