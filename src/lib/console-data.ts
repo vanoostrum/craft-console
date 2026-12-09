@@ -1,4 +1,4 @@
-// No imports here: `scripts/start.mjs` loads this file with Node's type stripping.
+// No imports here: `scripts/start.ts` loads this file with Node's type stripping.
 
 export type DataSource = "fixtures" | "live";
 

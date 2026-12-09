@@ -271,7 +271,7 @@ export async function startLiveApp(
 ): Promise<App> {
   const port = await freePort();
   const root = resolve(".");
-  const child = spawn("node", ["scripts/start.mjs"], {
+  const child = spawn("node", ["scripts/start.ts"], {
     cwd: root,
     detached: true,
     env: {

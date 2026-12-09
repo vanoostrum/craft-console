@@ -7,7 +7,7 @@ import { ticketKeys } from "./projects";
 import type { SessionMetadata } from "./session-metadata";
 
 /**
- * The readers for `CONSOLE_DATA`. The start check in `scripts/start.mjs` checks
+ * The readers for `CONSOLE_DATA`. The start check in `scripts/start.ts` checks
  * the same value, so a wrong value never shows fixture data.
  */
 export function selectReaders(
