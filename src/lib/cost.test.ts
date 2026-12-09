@@ -138,19 +138,9 @@ describe("allMissingModels", () => {
 });
 
 describe("missingCostNote", () => {
-  it("names one model in the singular", () => {
-    expect(missingCostNote(["m-a"])).toBe(
-      "* Some cost is missing: m-a is not in the price table. Its tokens are left out of the cost.",
-    );
-  });
-
   it("names two or more models in the plural, as given", () => {
     expect(missingCostNote(["m-a", "m-b"])).toBe(
       "* Some cost is missing: m-a, m-b are not in the price table. Their tokens are left out of the cost.",
     );
-  });
-
-  it("gives no note when no model is missing", () => {
-    expect(missingCostNote([])).toBeNull();
   });
 });

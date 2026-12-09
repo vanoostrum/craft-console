@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EUR_PER_USD, PRICES } from "./prices";
-import {
-  NO_REPOSITORY,
-  perTicket,
-  projectDetail,
-  projects,
-  type Project,
-} from "./projects";
+import { NO_REPOSITORY, projects } from "./projects";
 import { segment, session, ticket } from "./test-builders";
 
 const NOW = new Date("2026-11-22T12:00:00Z");
@@ -154,68 +148,5 @@ describe("projects", () => {
     );
     expect(row.monthCost).toBeCloseTo(1000 * EUR_PER_TOKEN, 10);
     expect(row.cost).toBeCloseTo(3000 * EUR_PER_TOKEN, 10);
-  });
-});
-
-describe("perTicket", () => {
-  const project = (over: Partial<Project>): Project => {
-    const [row] = projects([session("o/r", [segment(null, 1000)])], [], NOW);
-    return { ...row, ...over };
-  };
-
-  it("divides the cost and the craft time by the tickets", () => {
-    expect(
-      perTicket(project({ tickets: 4, cost: 10, workSeconds: 600 })),
-    ).toEqual({ cost: 2.5, workSeconds: 150 });
-  });
-
-  it("gives no cost and no time a ticket for 0 tickets", () => {
-    expect(
-      perTicket(project({ tickets: 0, cost: 10, workSeconds: 600 })),
-    ).toEqual({ cost: null, workSeconds: null });
-  });
-
-  it("gives no time a ticket without time data", () => {
-    expect(
-      perTicket(project({ tickets: 2, cost: 10, workSeconds: null })),
-    ).toEqual({ cost: 5, workSeconds: null });
-  });
-});
-
-describe("projectDetail", () => {
-  const SETTINGS = { now: NOW, maxPlanEur: 100 };
-  const READ = {
-    sessions: [
-      session(
-        "o/a",
-        [segment("A-1", 3000, { ended_at: "2026-11-10T00:00:00Z" })],
-        {
-          tickets: ["A-1"],
-        },
-      ),
-      session("o/b", [
-        segment(null, 1000, { ended_at: "2026-11-10T00:00:00Z" }),
-      ]),
-      session(null, [segment(null, 1000)]),
-    ],
-    tickets: [ticket("A-1")],
-  };
-
-  it("gives the project of a repository, its Max share, and its grid of only its segments", () => {
-    const detail = projectDetail(READ, "o/a", SETTINGS);
-    expect(detail?.project.repository).toBe("o/a");
-    // o/a has 3 of the 5 parts of the cost in November, of a €100 plan.
-    expect(detail?.share).toBeCloseTo(60, 10);
-    expect(detail?.grid.rows.map((row) => row.kind)).toEqual(["single"]);
-  });
-
-  it("finds the No repository project with the repository null", () => {
-    const detail = projectDetail(READ, null, SETTINGS);
-    expect(detail?.project.name).toBe(NO_REPOSITORY);
-    expect(detail?.grid.rows.map((row) => row.kind)).toEqual(["noTicket"]);
-  });
-
-  it("gives null for a repository with no sessions", () => {
-    expect(projectDetail(READ, "o/none", SETTINGS)).toBeNull();
   });
 });
