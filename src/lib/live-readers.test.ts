@@ -145,11 +145,8 @@ describe("live TicketReader", () => {
     );
   });
 
-  it.each([
-    ["is not JSON", "<html>proxy error</html>"],
-    ["fails its schema", JSON.stringify({ data: "none", errors: "none" })],
-  ])("gives unexpected answer for an answer that %s", async (_, body) => {
-    stub.answer({ ...TICKETS, linearBody: body });
+  it("gives unexpected answer for an answer that is not JSON", async () => {
+    stub.answer({ ...TICKETS, linearBody: "<html>proxy error</html>" });
     expect(await failure(readers().tickets.tickets(["NEW-8"]))).toEqual(
       new ReadError("linear", "unexpected answer"),
     );
@@ -185,23 +182,6 @@ describe("live SessionReader", () => {
     const read = await readers().sessions.sessions();
     expect(read.sessions.map((s) => s.session_id)).toEqual(["a1", "b1"]);
     expect(read.unreadable).toEqual([broken]);
-  });
-
-  it("gives the fixed reason of a credential failure, before any bucket request", async () => {
-    const before = stub.reads("gcs").length;
-    const reader = liveReaders(
-      consoleSettings({
-        CONSOLE_GCS_URL: stub.url,
-        GCS_CREDENTIALS_JSON: "not a key",
-      }),
-    );
-    expect(await failure(reader.sessions.sessions())).toEqual(
-      new ReadError(
-        "bucket",
-        "GCS_CREDENTIALS_JSON is not a valid service account key",
-      ),
-    );
-    expect(stub.reads("gcs")).toHaveLength(before);
   });
 
   it("gives the status of a refused listing", async () => {

@@ -227,6 +227,13 @@ describe("gcsAuth: credential failures have a fixed reason with no secret", () =
   it.each([
     ["not JSON", `{"refresh_token": "${MARKER}"`],
     ["an unknown type", JSON.stringify({ type: "mystery", secret: MARKER })],
+    [
+      "a service account key that cannot sign",
+      JSON.stringify({
+        ...serviceAccount,
+        private_key: `-----BEGIN PRIVATE KEY-----\n${MARKER}\n-----END PRIVATE KEY-----\n`,
+      }),
+    ],
   ])("an ADC file that is %s", async (_, content) => {
     const google = tokenEndpoint(token);
     const error = await failure(

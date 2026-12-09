@@ -32,8 +32,11 @@ const ServiceAccountKey = z.object({
   private_key: z.string(),
 });
 
-/** An ADC file: an object, which `fromJSON` checks by its `type`. */
-const AdcFile = z.looseObject({ type: z.string().optional() });
+/** An ADC file: an object, which `fromJSON` checks by its `type`. A service account file holds a `private_key`. */
+const AdcFile = z.looseObject({
+  type: z.string().optional(),
+  private_key: z.string().optional(),
+});
 
 /** The ADC file, if one exists: the file `GOOGLE_APPLICATION_CREDENTIALS` names, else the gcloud file in HOME. */
 function adcFile(settings: CredentialSettings): string | undefined {
@@ -46,6 +49,16 @@ function adcFile(settings: CredentialSettings): string | undefined {
   return existsSync(gcloud) ? gcloud : undefined;
 }
 
+/** Whether `privateKey` can sign. A key that cannot sign fails here, before any token request. */
+function canSign(privateKey: string): boolean {
+  try {
+    createPrivateKey(privateKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 type ClientOptions = {
   transporterOptions?: { fetchImplementation?: typeof fetch };
 };
@@ -55,12 +68,8 @@ function serviceAccountClient(
   options: ClientOptions,
 ): AuthClient {
   const key = ServiceAccountKey.safeParse(parseJson(json));
-  if (!key.success) throw new CredentialError(INVALID_KEY);
-  try {
-    createPrivateKey(key.data.private_key);
-  } catch {
+  if (!key.success || !canSign(key.data.private_key))
     throw new CredentialError(INVALID_KEY);
-  }
   return new JWT({
     email: key.data.client_email,
     key: key.data.private_key,
@@ -77,7 +86,9 @@ function adcClient(path: string, options: ClientOptions): AuthClient {
     throw new CredentialError(ADC_FAILED);
   }
   const json = AdcFile.safeParse(parseJson(text));
-  if (!json.success) throw new CredentialError(ADC_FAILED);
+  const key = json.data?.private_key;
+  if (!json.success || (key !== undefined && !canSign(key)))
+    throw new CredentialError(ADC_FAILED);
   try {
     return new GoogleAuth({ scopes: [SCOPE] }).fromJSON(json.data, options);
   } catch {

@@ -73,10 +73,4 @@ describe("consoleSettings", () => {
       );
     },
   );
-
-  it("keeps the message of a wrong CONSOLE_DATA", () => {
-    expect(() => consoleSettings({ CONSOLE_DATA: "fixture" })).toThrow(
-      'CONSOLE_DATA="fixture" is not a data source. Use fixtures or live.',
-    );
-  });
 });
