@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { attributedSegments, type AttributedSegment } from "./attribution";
-import { projectGrid, shadeStep, type GridRow } from "./project-grid";
+import {
+  gridLines,
+  projectGrid,
+  type GridRow,
+  type Line,
+} from "./project-grid";
 import type { Segment } from "./session-metadata";
 import { segment, session, ticket } from "./test-builders";
 
@@ -143,20 +148,41 @@ describe("projectGrid", () => {
   });
 });
 
-describe("shadeStep", () => {
-  it.each([
-    [null, 10, null],
-    [0, 10, null],
-    [5, 0, null],
-    [10, 10, 5],
-    [0.01, 10, 1],
-    [2, 10, 1],
-    [2.01, 10, 2],
-    [4, 10, 2],
-    [6, 10, 3],
-    [8, 10, 4],
-    [8.01, 10, 5],
-  ] as const)("gives %j of %j the step %j", (value, largest, step) => {
-    expect(shadeStep(value, largest)).toBe(step);
+describe("gridLines", () => {
+  /** A line as `<depth> <group id>` for a group, or `<depth> <key> in <parent kind>` for a leaf. */
+  const show = (line: Line) =>
+    line.kind === "group"
+      ? `${line.depth} ${line.id}`
+      : `${line.depth} ${line.row.kind === "ticket" ? line.row.ticket.key : "No ticket"} in ${line.parent}`;
+
+  it("gives each group its fold id, and each ticket the kind of its parent, with the fold ids above it", () => {
+    const grid = projectGrid(
+      attributed([
+        segment("A-1", 1000),
+        segment("A-2", 1000),
+        segment("A-3", 1000),
+        segment("S-1", 1000),
+        segment(null, 1000),
+      ]),
+      [
+        ticket("A-1", { title: "Plan: A" }),
+        ticket("A-2", { parent: "A-1", milestone: "A: One" }),
+        ticket("A-3", { parent: "A-1", milestone: "A: Two" }),
+        ticket("S-1"),
+      ],
+    );
+    const lines = gridLines(grid);
+    expect(lines.map(show)).toEqual([
+      "0 plan:A-1",
+      "1 A-1 in plan",
+      "1 plan:A-1/milestone:A: One",
+      "2 A-2 in milestone",
+      "1 plan:A-1/milestone:A: Two",
+      "2 A-3 in milestone",
+      "0 single",
+      "1 S-1 in single",
+      "0 No ticket in null",
+    ]);
+    expect(lines[3].parents).toEqual(["plan:A-1", "plan:A-1/milestone:A: One"]);
   });
 });

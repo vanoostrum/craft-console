@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, formatEuro, formatPlanPrice } from "./format";
+import {
+  formatCost,
+  formatDuration,
+  formatEuro,
+  formatPlanPrice,
+  formatShare,
+  formatTime,
+} from "./format";
 
 describe("formatDuration", () => {
   it.each([
@@ -37,5 +44,38 @@ describe("formatPlanPrice", () => {
     [100.25, "€100.25"],
   ])("formats %d as %s", (eur, text) => {
     expect(formatPlanPrice(eur)).toBe(text);
+  });
+});
+
+describe("formatTime", () => {
+  it("shows a dash for no time data", () => {
+    expect(formatTime(null)).toBe("—");
+  });
+
+  it("formats a duration as formatDuration does", () => {
+    expect(formatTime(5 * 3600 + 2 * 60)).toBe("5h02m");
+  });
+});
+
+describe("formatCost", () => {
+  it("shows a dash for no cost", () => {
+    expect(formatCost(null)).toBe("—");
+  });
+
+  it("formats a cost as formatEuro does", () => {
+    expect(formatCost(1234.5)).toBe("€1,234.50");
+  });
+});
+
+describe("formatShare", () => {
+  it("shows a dash for no share", () => {
+    expect(formatShare(null)).toBe("—");
+  });
+
+  it.each([
+    [12.49, "≈ €12"],
+    [12.5, "≈ €13"],
+  ])("rounds %j to whole euros as %j", (share, text) => {
+    expect(formatShare(share)).toBe(text);
   });
 });

@@ -1,5 +1,5 @@
 import { attributedSegments, type AttributedSegment } from "./attribution";
-import { PHASES, phaseOf, type Phase } from "./cost";
+import { allMissingModels, PHASES, phaseOf, type Phase } from "./cost";
 import type { Ticket } from "./readers";
 import { perPhase, sumOf, type SegmentSum } from "./segment-sums";
 import type { SessionMetadata } from "./session-metadata";
@@ -117,7 +117,7 @@ function versionRow(
     cells,
     cost: values.reduce((sum, c) => sum + c.cost, 0),
     workSeconds: times.length > 0 ? times.reduce((a, b) => a + b, 0) : null,
-    missingModels: [...new Set(values.flatMap((c) => c.missingModels))].sort(),
+    missingModels: allMissingModels(values),
     costChange: null,
     timeChange: null,
   };

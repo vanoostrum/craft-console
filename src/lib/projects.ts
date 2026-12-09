@@ -1,7 +1,8 @@
 import { attributedSegments, type AttributedSegment } from "./attribution";
 import type { Phase } from "./cost";
-import { monthOf, segmentMonth } from "./max-share";
+import { maxShare, monthOf, segmentMonth } from "./max-share";
 import { byText, mostCommon } from "./order";
+import { projectGrid, type ProjectGrid } from "./project-grid";
 import type { Ticket } from "./readers";
 import {
   perPhase,
@@ -141,4 +142,48 @@ export function projects(
         byText(a.repository, b.repository),
     );
   return [...named, ...rows.filter((row) => row.repository === null)];
+}
+
+/** The cost and the craft time a ticket of a project; null for no tickets, and the time also for no time data. */
+export function perTicket(project: Project): {
+  cost: number | null;
+  workSeconds: number | null;
+} {
+  const n = project.tickets;
+  if (n === 0) return { cost: null, workSeconds: null };
+  return {
+    cost: project.cost / n,
+    workSeconds: project.workSeconds === null ? null : project.workSeconds / n,
+  };
+}
+
+/** One project with its Max share and its tickets × phases grid. */
+export type ProjectDetail = {
+  project: Project;
+  share: number | null;
+  grid: ProjectGrid;
+};
+
+/**
+ * The project of `repository` (null: outside a repository) in a read, with
+ * its Max share and the grid of the segments that count there; null when it
+ * has no sessions.
+ */
+export function projectDetail(
+  read: { sessions: readonly SessionMetadata[]; tickets: readonly Ticket[] },
+  repository: string | null,
+  settings: { now: Date; maxPlanEur: number },
+): ProjectDetail | null {
+  const { sessions, tickets } = read;
+  const rows = projects(sessions, tickets, settings.now);
+  const index = rows.findIndex((row) => row.repository === repository);
+  if (index < 0) return null;
+  const segments = attributedSegments(sessions, tickets).filter(
+    (s) => s.repo === repository,
+  );
+  return {
+    project: rows[index],
+    share: maxShare(rows, settings.maxPlanEur)[index],
+    grid: projectGrid(segments, tickets),
+  };
 }

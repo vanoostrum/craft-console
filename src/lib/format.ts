@@ -24,3 +24,18 @@ export function formatDuration(seconds: number): string {
   if (hours >= 10) return `${hours}h`;
   return `${hours}h${String(minutes % 60).padStart(2, "0")}m`;
 }
+
+/** A time, or `—` for no time data. */
+export function formatTime(seconds: number | null): string {
+  return seconds === null ? "—" : formatDuration(seconds);
+}
+
+/** A cost, or `—` for no cost, such as the cost a ticket of a project with no tickets. */
+export function formatCost(eur: number | null): string {
+  return eur === null ? "—" : formatEuro(eur);
+}
+
+/** A Max share, as the estimate `≈ €12` in whole euros, or `—` for no share. */
+export function formatShare(share: number | null): string {
+  return share === null ? "—" : `≈ €${Math.round(share)}`;
+}

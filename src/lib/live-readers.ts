@@ -13,7 +13,7 @@ import {
 import { Ticket, type Readers, type SessionRead } from "./readers";
 import { SessionMetadata } from "./session-metadata";
 
-const BUCKET = "craft-transcripts";
+export const BUCKET = "craft-transcripts";
 const METADATA = /\/sessions\/[^/]+\/metadata\.json$/;
 const FETCHES_AT_ONCE = 10;
 const LINEAR_CHUNK = 50;
