@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { startErrorApp, type App } from "../../e2e/app-server";
 import { PLATFORMS, screenChecks } from "./checks";
 
 // The app's HTML routes on fixtures, at each platform: contrast, visibility,
@@ -26,6 +27,24 @@ for (const route of ROUTES)
       expect(response!.status()).toBe(route.endsWith("/unknown") ? 404 : 200);
       expect(await screenChecks(page, route)).toEqual([]);
     });
+
+test.describe("the error page", () => {
+  // The error page needs an app with a wrong setting, not the fixture server.
+  let app: App;
+  test.beforeAll(async () => {
+    app = await startErrorApp();
+  });
+  test.afterAll(() => app.stop());
+
+  for (const platform of PLATFORMS)
+    test(`the error page at / on ${platform.name}`, async ({ page }) => {
+      await page.setViewportSize(platform);
+      const response = await page.goto(`${app.url}/`);
+      expect(response!.status()).toBe(500);
+      await expect(page.locator("main .notice.error")).toBeVisible();
+      expect(await screenChecks(page, "the error page at /")).toEqual([]);
+    });
+});
 
 test("the pages without a primary action have none", async ({ page }) => {
   for (const route of ["/projects/no-repo", "/projects/vanoostrum/sandbox"]) {
