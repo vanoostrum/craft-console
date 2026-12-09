@@ -1,7 +1,17 @@
 import type { AttributedSegment } from "./attribution";
 import { isPlanTitle } from "./brief";
-import { PHASES, phaseOf, segmentCost, type Phase } from "./cost";
+import { PHASES, type Phase } from "./cost";
+import { byKey, byText } from "./order";
 import type { Ticket } from "./readers";
+import {
+  mergeSums,
+  perPhase,
+  phaseSums,
+  waitSeconds,
+  workSeconds,
+  type SegmentSum,
+} from "./segment-sums";
+import { largestCell } from "./shade";
 
 /** One phase cell: null when no segment has that phase. `workSeconds` is null when none of its segments has time data. */
 export type Cell = { cost: number; workSeconds: number | null } | null;
@@ -29,74 +39,29 @@ export type ProjectGrid = {
   largest: { cost: number; workSeconds: number };
 };
 
-/** Raw values per phase, before they become cells. */
-type Acc = Record<
-  Phase,
-  { cost: number; work: number; wait: number; timed: boolean; any: boolean }
->;
+type PhaseSums = Record<Phase, SegmentSum>;
 
-const emptyAcc = (): Acc =>
-  Object.fromEntries(
-    PHASES.map((p) => [
-      p,
-      { cost: 0, work: 0, wait: 0, timed: false, any: false },
-    ]),
-  ) as Acc;
+/** The tickets that Linear found, and the sums of each one that has segments here. */
+type Found = {
+  known: ReadonlyMap<string, Ticket>;
+  perTicket: ReadonlyMap<string, PhaseSums>;
+};
 
-function add(acc: Acc, s: AttributedSegment) {
-  const a = acc[phaseOf(s.segment.step)];
-  a.any = true;
-  a.cost += segmentCost(s.segment).eur;
-  a.work += s.segment.work_seconds ?? 0;
-  a.wait += s.segment.wait_seconds ?? 0;
-  if (
-    s.segment.work_seconds !== undefined ||
-    s.segment.wait_seconds !== undefined
-  )
-    a.timed = true;
-}
+const mergePhases = (all: readonly PhaseSums[]): PhaseSums =>
+  perPhase((p) => mergeSums(all.map((sums) => sums[p])));
 
-function merge(accs: readonly Acc[]): Acc {
-  const out = emptyAcc();
-  for (const acc of accs)
-    for (const p of PHASES) {
-      out[p].cost += acc[p].cost;
-      out[p].work += acc[p].work;
-      out[p].wait += acc[p].wait;
-      out[p].timed ||= acc[p].timed;
-      out[p].any ||= acc[p].any;
-    }
-  return out;
-}
-
-function sums(acc: Acc): Sums {
-  const values = PHASES.map((p) => acc[p]);
-  const timed = values.some((a) => a.timed);
+function sums(phases: PhaseSums): Sums {
+  const total = mergeSums(PHASES.map((p) => phases[p]));
   return {
-    cells: Object.fromEntries(
-      PHASES.map((p) => [
-        p,
-        acc[p].any
-          ? {
-              cost: acc[p].cost,
-              workSeconds: acc[p].timed ? acc[p].work : null,
-            }
-          : null,
-      ]),
-    ) as Record<Phase, Cell>,
-    cost: values.reduce((sum, a) => sum + a.cost, 0),
-    workSeconds: timed ? values.reduce((sum, a) => sum + a.work, 0) : null,
-    waitSeconds: timed ? values.reduce((sum, a) => sum + a.wait, 0) : null,
+    cells: perPhase((p) =>
+      phases[p].segments > 0
+        ? { cost: phases[p].cost, workSeconds: workSeconds(phases[p]) }
+        : null,
+    ),
+    cost: total.cost,
+    workSeconds: workSeconds(total),
+    waitSeconds: waitSeconds(total),
   };
-}
-
-const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-/** Keys sort by team, then by number: `NAP-99` before `NAP-100`. */
-export function byKey(a: string, b: string): number {
-  const [, at = a, an = ""] = /^(.*)-(\d+)$/.exec(a) ?? [];
-  const [, bt = b, bn = ""] = /^(.*)-(\d+)$/.exec(b) ?? [];
-  return byText(at, bt) || Number(an) - Number(bn) || byText(a, b);
 }
 
 /** The shade step 1 to 5 of a cell value, relative to the largest; null for no value, 0, or no largest. */
@@ -109,6 +74,84 @@ export function shadeStep(
     1 | 2 | 3 | 4 | 5;
 }
 
+/** The sums per ticket that Linear knows, and of the segments of no known ticket; null when there are none. */
+function ticketSums(
+  segments: readonly AttributedSegment[],
+  known: ReadonlyMap<string, Ticket>,
+) {
+  const groups = Map.groupBy(segments, (s) =>
+    s.ticket !== null && known.has(s.ticket) ? s.ticket : null,
+  );
+  const perTicket = new Map<string, PhaseSums>();
+  let noTicket: PhaseSums | null = null;
+  for (const [key, group] of groups) {
+    const phases = phaseSums(group.map((s) => s.segment));
+    if (key === null) noTicket = phases;
+    else perTicket.set(key, phases);
+  }
+  return { perTicket, noTicket };
+}
+
+/** The plan a ticket belongs to: itself when it is a plan ticket, else its parent when that is one; null for neither. */
+function planOf(ticket: Ticket, known: Found["known"]): string | null {
+  if (isPlanTitle(ticket.title)) return ticket.key;
+  const parent = ticket.parent === null ? undefined : known.get(ticket.parent);
+  return parent && isPlanTitle(parent.title) ? parent.key : null;
+}
+
+const ticketRow = (
+  found: Found,
+  key: string,
+): GridRow & { kind: "ticket" } => ({
+  kind: "ticket",
+  ticket: found.known.get(key)!,
+  sums: sums(found.perTicket.get(key)!),
+});
+
+/** The sums of the ticket rows under these rows. */
+const sumsOf = (found: Found, rows: readonly GridRow[]): PhaseSums =>
+  mergePhases(
+    rows.flatMap((row) =>
+      row.kind === "ticket"
+        ? [found.perTicket.get(row.ticket.key)!]
+        : "rows" in row
+          ? [sumsOf(found, row.rows)]
+          : [],
+    ),
+  );
+
+/** The sums of a row over the ticket rows under it. */
+const rowSums = (found: Found, rows: readonly GridRow[]) =>
+  sums(sumsOf(found, rows));
+
+/** The rows under a plan: its plan ticket, then its tickets, by milestone when they have two or more. */
+function planRows(found: Found, planKey: string, keys: readonly string[]) {
+  const head = keys.includes(planKey) ? [ticketRow(found, planKey)] : [];
+  const members = keys.filter((key) => key !== planKey).sort(byKey);
+  const byMilestone = Map.groupBy(
+    members,
+    (key) => found.known.get(key)!.milestone,
+  );
+  const milestones = [...byMilestone].filter(
+    (entry): entry is [string, string[]] => entry[0] !== null,
+  );
+  const row = (key: string) => ticketRow(found, key);
+  if (milestones.length < 2) return [...head, ...members.map(row)];
+  const loose = byMilestone.get(null) ?? [];
+  const groups = milestones
+    .map(([label, ks]): GridRow & { kind: "milestone" } => {
+      const rows = ks.map(row);
+      return { kind: "milestone", label, sums: rowSums(found, rows), rows };
+    })
+    .sort(byCostThenLabel);
+  return [...head, ...loose.map(row), ...groups];
+}
+
+const byCostThenLabel = (
+  a: { sums: Sums; label: string },
+  b: { sums: Sums; label: string },
+) => b.sums.cost - a.sums.cost || byText(a.label, b.label);
+
 /**
  * The tickets × phases grid of one project, from its attributed segments
  * (`attributedSegments`, filtered to its repository) and every ticket the read
@@ -119,109 +162,34 @@ export function projectGrid(
   tickets: readonly Ticket[],
 ): ProjectGrid {
   const known = new Map(tickets.map((t) => [t.key, t]));
-  const perTicket = new Map<string, Acc>();
-  const noTicket = emptyAcc();
-  let anyNoTicket = false;
-  for (const s of segments) {
-    if (s.ticket !== null && known.has(s.ticket)) {
-      const acc = perTicket.get(s.ticket) ?? emptyAcc();
-      add(acc, s);
-      perTicket.set(s.ticket, acc);
-    } else {
-      add(noTicket, s);
-      anyNoTicket = true;
-    }
-  }
+  const { perTicket, noTicket } = ticketSums(segments, known);
+  const found: Found = { known, perTicket };
 
-  const ticketRow = (key: string): GridRow & { kind: "ticket" } => ({
-    kind: "ticket",
-    ticket: known.get(key)!,
-    sums: sums(perTicket.get(key)!),
-  });
-  const accOf = (rows: readonly GridRow[]): Acc =>
-    merge(
-      rows.flatMap((row) =>
-        row.kind === "ticket"
-          ? [perTicket.get(row.ticket.key)!]
-          : "rows" in row
-            ? [accOf(row.rows)]
-            : [],
-      ),
-    );
-
-  const plans = new Map<string, string[]>();
-  const singles: string[] = [];
-  for (const key of perTicket.keys()) {
-    const ticket = known.get(key)!;
-    const parent =
-      ticket.parent === null ? undefined : known.get(ticket.parent);
-    const plan = isPlanTitle(ticket.title)
-      ? key
-      : parent && isPlanTitle(parent.title)
-        ? parent.key
-        : null;
-    if (plan === null) singles.push(key);
-    else plans.set(plan, [...(plans.get(plan) ?? []), key]);
-  }
-
-  const planRows = [...plans].map(([planKey, keys]): GridRow => {
-    const head = keys.includes(planKey) ? [ticketRow(planKey)] : [];
-    const members = keys.filter((key) => key !== planKey).sort(byKey);
-    const milestones = new Map<string, string[]>();
-    const loose: string[] = [];
-    for (const key of members) {
-      const m = known.get(key)!.milestone;
-      if (m === null) loose.push(key);
-      else milestones.set(m, [...(milestones.get(m) ?? []), key]);
-    }
-    let rows: GridRow[];
-    if (milestones.size < 2) rows = [...head, ...members.map(ticketRow)];
-    else {
-      const groups = [...milestones]
-        .map(([label, ks]): GridRow & { kind: "milestone" } => {
-          const inner = ks.map(ticketRow);
-          return {
-            kind: "milestone",
-            label,
-            sums: sums(accOf(inner)),
-            rows: inner,
-          };
-        })
-        .sort((a, b) => b.sums.cost - a.sums.cost || byText(a.label, b.label));
-      rows = [...head, ...loose.map(ticketRow), ...groups];
-    }
-    return {
-      kind: "plan",
-      key: planKey,
-      label: known.get(planKey)!.title,
-      sums: sums(accOf(rows)),
-      rows,
-    };
-  });
-  planRows.sort(
-    (a, b) =>
-      b.sums.cost - a.sums.cost ||
-      byText((a as { label: string }).label, (b as { label: string }).label),
+  const byPlan = Map.groupBy(perTicket.keys(), (key) =>
+    planOf(known.get(key)!, known),
   );
+  const singles = byPlan.get(null) ?? [];
 
-  const rows: GridRow[] = [...planRows];
+  const rows: GridRow[] = [...byPlan]
+    .filter((entry): entry is [string, string[]] => entry[0] !== null)
+    .map(([key, keys]): GridRow & { kind: "plan" } => {
+      const rows = planRows(found, key, keys);
+      const label = known.get(key)!.title;
+      return { kind: "plan", key, label, sums: rowSums(found, rows), rows };
+    })
+    .sort(byCostThenLabel);
   if (singles.length > 0) {
-    const inner = singles.sort(byKey).map(ticketRow);
-    rows.push({ kind: "single", sums: sums(accOf(inner)), rows: inner });
+    const inner = singles.sort(byKey).map((key) => ticketRow(found, key));
+    rows.push({ kind: "single", sums: rowSums(found, inner), rows: inner });
   }
-  if (anyNoTicket) rows.push({ kind: "noTicket", sums: sums(noTicket) });
+  const shaded = [...perTicket.values(), ...(noTicket ? [noTicket] : [])];
+  if (noTicket) rows.push({ kind: "noTicket", sums: sums(noTicket) });
 
-  const shaded = [
-    ...[...perTicket.values()].map(sums),
-    ...(anyNoTicket ? [sums(noTicket)] : []),
-  ].flatMap((row) => PHASES.map((p) => row.cells[p]));
-  const largest = {
-    cost: Math.max(0, ...shaded.map((c) => c?.cost ?? 0)),
-    workSeconds: Math.max(0, ...shaded.map((c) => c?.workSeconds ?? 0)),
-  };
   return {
     rows,
-    total: sums(merge([...perTicket.values(), noTicket])),
-    largest,
+    total: sums(mergePhases(shaded)),
+    largest: largestCell(
+      shaded.map(sums).flatMap((row) => PHASES.map((p) => row.cells[p])),
+    ),
   };
 }

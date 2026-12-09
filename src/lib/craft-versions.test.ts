@@ -1,20 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { craftVersions, parseCraftVersion } from "./craft-versions";
 import { EUR_PER_USD, PRICES } from "./prices";
-import type { Ticket } from "./readers";
-import type { Segment, SessionMetadata } from "./session-metadata";
-
-const ticket = (key: string): Ticket => ({
-  key,
-  title: `Feature ${key}`,
-  state: "Done",
-  stateType: "completed",
-  project: "Sample",
-  projectUrl: null,
-  milestone: null,
-  parent: null,
-  brief: null,
-});
+import type { Segment } from "./session-metadata";
+import { segment as opusSegment, session, ticket } from "./test-builders";
 
 /** A build segment of about `eur` euros of claude-opus-5-5 output tokens. */
 const segment = (
@@ -22,39 +10,19 @@ const segment = (
   version: string | null | undefined,
   eur: number,
   over: Partial<Segment> = {},
-): Segment => ({
-  step: "build",
-  ticket: ticketKey,
-  started_at: null,
-  ended_at: null,
-  tokens: {
-    "claude-opus-5-5": {
-      input_tokens: 0,
-      output_tokens: Math.round(
-        (eur / EUR_PER_USD / PRICES["claude-opus-5-5"].output) * 1e6,
-      ),
-      cache_creation_input_tokens: 0,
-      cache_read_input_tokens: 0,
-    },
-  },
-  subagents: [],
-  ...(version === undefined ? {} : { craft_version: version }),
-  ...over,
-});
-
-const session = (segments: Segment[]): SessionMetadata => ({
-  repo: "o/r",
-  branch: "main",
-  session_id: "s1",
-  tickets: [],
-  segments,
-  event: null,
-  uploaded_at: "2026-11-01T00:00:00Z",
-});
+): Segment =>
+  opusSegment(
+    ticketKey,
+    Math.round((eur / EUR_PER_USD / PRICES["claude-opus-5-5"].output) * 1e6),
+    { ...(version === undefined ? {} : { craft_version: version }), ...over },
+  );
 
 const versionsOf = (segments: Segment[]) => {
   const keys = [...new Set(segments.map((s) => s.ticket!))];
-  return craftVersions([session(segments)], keys.map(ticket));
+  return craftVersions(
+    [session("o/r", segments)],
+    keys.map((key) => ticket(key)),
+  );
 };
 
 describe("parseCraftVersion", () => {

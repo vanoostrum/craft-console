@@ -1,28 +1,21 @@
 import { sameBrief } from "./brief";
+import { mostCommon } from "./order";
 import type { Ticket } from "./readers";
-import type { Segment, SessionMetadata } from "./session-metadata";
+import {
+  repoSlug,
+  type Segment,
+  type SessionMetadata,
+} from "./session-metadata";
 
 /** A segment with the repository and the ticket key it counts toward. */
 export type AttributedSegment = {
   segment: Segment;
   session: SessionMetadata;
-  /** The `repo` of the project it counts in: where it ran, or the repository of the plan its brief moved it to. */
-  repo: string;
+  /** The repository of the project it counts in, or null outside a repository: where it ran, or the repository of the plan its brief moved it to. */
+  repo: string | null;
   /** The ticket it counts toward: its own `ticket`, or the plan ticket its brief moved it to. */
   ticket: string | null;
 };
-
-const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-/** The repository with the most of these segments, the first in alphabetical order on a tie. */
-function mostSegments(repos: readonly string[]): string | null {
-  const counts = new Map<string, number>();
-  for (const repo of repos) counts.set(repo, (counts.get(repo) ?? 0) + 1);
-  const ranked = [...counts].sort(
-    ([a, an], [b, bn]) => bn - an || byText(a, b),
-  );
-  return ranked[0]?.[0] ?? null;
-}
 
 /**
  * Each segment with its repository and its ticket, after the brief move: a
@@ -30,7 +23,9 @@ function mostSegments(repos: readonly string[]): string | null {
  * toward that plan ticket, in the repository of the plan. A plan belongs to the
  * repository of its plan ticket's segments, or, when no segment names the plan
  * ticket, of its tickets' segments. A brief that matches no plan, or a plan with
- * no repository yet, leaves the segment where it ran.
+ * no segments yet, leaves the segment where it ran. A plan whose segments ran
+ * outside a repository moves the segment to its plan ticket, outside a
+ * repository.
  */
 export function attributedSegments(
   sessions: readonly SessionMetadata[],
@@ -47,18 +42,25 @@ export function attributedSegments(
   const plans = tickets.filter((ticket) => ticket.brief !== null);
   if (plans.length === 0) return own;
   const parents = new Map(tickets.map((t) => [t.key, t.parent]));
-  const planRepo = (key: string) =>
-    mostSegments(own.filter((s) => s.ticket === key).map((s) => s.repo)) ??
-    mostSegments(
-      own
-        .filter((s) => s.ticket !== null && parents.get(s.ticket) === key)
-        .map((s) => s.repo),
+  /** The repository with the most of the matching segments, the first by stored name on a tie; undefined for none. */
+  const repoOfMost = (match: (s: AttributedSegment) => boolean) =>
+    mostCommon(
+      own.filter(match).map((s) => s.repo),
+      repoSlug,
     );
+  const planRepo = (key: string) => {
+    const ofPlanTicket = repoOfMost((s) => s.ticket === key);
+    // Not `??`: a plan ticket outside a repository gives null, and keeps it.
+    return ofPlanTicket !== undefined
+      ? ofPlanTicket
+      : repoOfMost((s) => s.ticket !== null && parents.get(s.ticket) === key);
+  };
   return own.map((s) => {
     const brief = s.segment.brief ?? null;
     if (brief === null) return s;
     const plan = plans.find((ticket) => sameBrief(ticket.brief, brief));
-    const repo = plan && planRepo(plan.key);
-    return plan && repo ? { ...s, repo, ticket: plan.key } : s;
+    if (plan === undefined) return s;
+    const repo = planRepo(plan.key);
+    return repo === undefined ? s : { ...s, repo, ticket: plan.key };
   });
 }
