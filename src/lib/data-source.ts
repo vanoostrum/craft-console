@@ -47,14 +47,10 @@ export async function readProjects(readers: Readers): Promise<ProjectsRead> {
 let projects: (() => Promise<Cached<ProjectsRead>>) | undefined;
 
 /** The read for the Projects page, the project pages, and the Craft versions page, kept for 5 minutes. A failed read returns its ReadError and is not kept. Every other error is thrown again. */
-export async function projectsRead(): Promise<
-  Cached<ProjectsRead> | ReadError
-> {
+export function projectsRead(): Promise<Cached<ProjectsRead> | ReadError> {
   projects ??= cachedRead(() => readProjects(selectReaders(consoleSettings())));
-  try {
-    return await projects();
-  } catch (error) {
+  return projects().catch((error: unknown) => {
     if (error instanceof ReadError) return error;
     throw error;
-  }
+  });
 }
