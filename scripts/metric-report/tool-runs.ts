@@ -69,6 +69,10 @@ export type Tree = {
   gaps: Map<Metric, string>;
 };
 
+// The value of `metric` at `where`, or none when the tree did not measure it there.
+export const valueOf = (tree: Tree, metric: Metric, where: string) =>
+  tree.values.get(metric)?.get(where);
+
 // Set the value of `metric` at `where`, which is a file path or a function's `Where`.
 const setValue = (tree: Tree, metric: Metric, where: string, value: string) => {
   const values = tree.values.get(metric) ?? new Map<string, string>();

@@ -12,6 +12,7 @@ import {
   type Tools,
   trackedFiles,
   type Tree,
+  valueOf,
   withWorktree,
 } from "./tool-runs.ts";
 
@@ -37,8 +38,8 @@ function* prRows(changed: Change[], head: Tree, base: Tree) {
         rows.push([metric, fn.where, old]);
     }
     for (const [metric, where, old] of rows) {
-      const value = head.values.get(metric)?.get(where);
-      const before = old && base.values.get(metric)?.get(old);
+      const value = valueOf(head, metric, where);
+      const before = old && valueOf(base, metric, old);
       if (value !== undefined)
         yield `| ${metric} | ${where} | ${before ?? NEW} | ${value} |`;
     }
@@ -53,7 +54,7 @@ function* codebaseRows(files: string[], head: Tree) {
         ...functionMetrics(path).map((metric) => [metric, fn.where] as const),
       );
     for (const [metric, where] of rows) {
-      const value = head.values.get(metric)?.get(where);
+      const value = valueOf(head, metric, where);
       if (value !== undefined) yield `| ${metric} | ${where} | ${value} |`;
     }
   }
