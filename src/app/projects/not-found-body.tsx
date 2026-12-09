@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShadeSwitch } from "../shade-switch";
-import { TopBar } from "../top-bar";
+import { PageFrame, PanelHead } from "../page-frame";
 
 /**
  * The 404 page of a project page with no sessions. A `not-found.tsx` gets no
@@ -13,27 +12,22 @@ export function NotFoundBody() {
   const path = usePathname();
   const repository = decodeURIComponent(path.replace(/^\/projects\//, ""));
   return (
-    <>
-      <TopBar current="/" tools={<ShadeSwitch path={path} current="cost" />} />
-      <main>
-        <p className="crumbs">
-          <Link href="/">Projects</Link> / {repository}
-        </p>
-        <section className="panel" aria-labelledby="nf-title">
-          <div className="panel-head">
-            <h1 id="nf-title">
-              No sessions for {repository}{" "}
-              <span className="sub">
-                / craft has no session in this repository. Check the address, or
-                go back to Projects.
-              </span>
-            </h1>
+    <PageFrame current="/" shade={{ path, current: "cost" }}>
+      <p className="crumbs">
+        <Link href="/">Projects</Link> / {repository}
+      </p>
+      <section className="panel" aria-labelledby="nf-title">
+        <PanelHead
+          id="nf-title"
+          title={`No sessions for ${repository}`}
+          sub="/ craft has no session in this repository. Check the address, or go back to Projects."
+          action={
             <Link className="primary" href="/">
               Back to Projects
             </Link>
-          </div>
-        </section>
-      </main>
-    </>
+          }
+        />
+      </section>
+    </PageFrame>
   );
 }

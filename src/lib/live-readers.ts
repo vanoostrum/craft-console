@@ -1,26 +1,43 @@
-import { gcsAuth, CredentialError, type Env } from "./gcs-credentials";
-import { httpReason, ReadError, readError } from "./read-error";
+import "server-only";
+import { z } from "zod";
 import { briefOf } from "./brief";
+import type { ConsoleSettings } from "./console-data";
+import { gcsAuth, CredentialError } from "./gcs-credentials";
+import { parseJson } from "./parse-json";
+import {
+  httpReason,
+  ReadError,
+  readError,
+  type ReadSource,
+} from "./read-error";
 import { Ticket, type Readers, type SessionRead } from "./readers";
 import { SessionMetadata } from "./session-metadata";
 
-const BUCKET = "craft-transcripts";
+export const BUCKET = "craft-transcripts";
 const METADATA = /\/sessions\/[^/]+\/metadata\.json$/;
 const FETCHES_AT_ONCE = 10;
 const LINEAR_CHUNK = 50;
 
-/** The live readers: the transcript bucket and Linear. Base URLs come from `CONSOLE_GCS_URL` and `CONSOLE_LINEAR_URL`, for tests. */
-export function liveReaders(env: Env): Readers {
+/** The live readers: the transcript bucket and Linear, at the base URLs of the settings. */
+export function liveReaders(settings: ConsoleSettings): Readers {
   return {
-    sessions: bucketReader(
-      env.CONSOLE_GCS_URL || "https://storage.googleapis.com",
-      gcsAuth(env),
-    ),
-    tickets: linearReader(
-      env.CONSOLE_LINEAR_URL || "https://api.linear.app",
-      env.LINEAR_API_KEY || undefined,
-    ),
+    sessions: bucketReader(settings.gcsUrl, gcsAuth(settings)),
+    tickets: linearReader(settings.linearUrl, settings.linearApiKey),
   };
+}
+
+/**
+ * The body of `response`, parsed with `schema`. A body that is not JSON, or
+ * that fails the schema, gives the reason "unexpected answer".
+ */
+async function answerOf<T>(
+  source: ReadSource,
+  response: Response,
+  schema: z.ZodType<T>,
+): Promise<T> {
+  const answer = schema.safeParse(parseJson(await response.text()));
+  if (!answer.success) throw new ReadError(source, "unexpected answer");
+  return answer.data;
 }
 
 async function getOk(url: string, headers: Record<string, string>) {
@@ -28,6 +45,12 @@ async function getOk(url: string, headers: Record<string, string>) {
   if (!response.ok) throw new ReadError("bucket", httpReason(response));
   return response;
 }
+
+/** One page of the bucket listing. */
+const ListingPage = z.object({
+  items: z.array(z.object({ name: z.string() })).optional(),
+  nextPageToken: z.string().optional(),
+});
 
 function bucketReader(
   base: string,
@@ -43,9 +66,11 @@ function bucketReader(
         fields: "items(name),nextPageToken",
       });
       if (pageToken) query.set("pageToken", pageToken);
-      const page = (await (
-        await getOk(`${objects}?${query}`, headers)
-      ).json()) as { items?: { name: string }[]; nextPageToken?: string };
+      const page = await answerOf(
+        "bucket",
+        await getOk(`${objects}?${query}`, headers),
+        ListingPage,
+      );
       for (const item of page.items ?? [])
         if (METADATA.test(item.name)) names.push(item.name);
       pageToken = page.nextPageToken;
@@ -90,30 +115,81 @@ function bucketReader(
 }
 
 function parseSession(body: string): SessionMetadata | undefined {
-  try {
-    const parsed = SessionMetadata.safeParse(JSON.parse(body));
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
+  const parsed = SessionMetadata.safeParse(parseJson(body));
+  return parsed.success ? parsed.data : undefined;
 }
 
 const ISSUE_FIELDS =
   "title description state { name type } project { name url } projectMilestone { name } parent { identifier }";
 
-type LinearIssue = {
-  title: string;
-  description: string | null;
-  state: { name: string; type: string };
-  project: { name: string; url: string } | null;
-  projectMilestone: { name: string } | null;
-  parent: { identifier: string } | null;
-};
+/** A Linear issue of the answer, as the fields of its `Ticket`, without the key. */
+const LinearIssue = z
+  .object({
+    title: z.string(),
+    description: z.string().nullable(),
+    state: z.object({ name: z.string(), type: z.string() }),
+    project: z.object({ name: z.string(), url: z.string() }).nullable(),
+    projectMilestone: z.object({ name: z.string() }).nullable(),
+    parent: z.object({ identifier: z.string() }).nullable(),
+  })
+  .transform(({ title, description, state, project, ...links }) => ({
+    title,
+    state: state.name,
+    stateType: state.type,
+    project: project && project.name,
+    projectUrl: project && project.url,
+    milestone: links.projectMilestone && links.projectMilestone.name,
+    parent: links.parent && links.parent.identifier,
+    brief: briefOf(title, description),
+  }));
 
-type GraphQLAnswer = {
-  data?: Record<string, LinearIssue> | null;
-  errors?: { message: string; path?: (string | number)[] }[];
-};
+/** The envelope of a Linear GraphQL answer. Each alias holds an issue, or null for a key that Linear does not find. */
+const GraphQLAnswer = z.object({
+  data: z.record(z.string(), z.unknown()).nullish(),
+  errors: z
+    .array(
+      z.object({
+        message: z.string(),
+        path: z.array(z.union([z.string(), z.number()])).optional(),
+      }),
+    )
+    .optional(),
+});
+
+type GraphQLAnswer = z.infer<typeof GraphQLAnswer>;
+
+/** The query with one aliased `issue(id:)` per alias. */
+function issueQuery(aliases: string[]): string {
+  const variables = aliases.map((a) => `$${a}: String!`).join(", ");
+  const issues = aliases
+    .map((a) => `${a}: issue(id: $${a}) { ${ISSUE_FIELDS} }`)
+    .join(" ");
+  return `query(${variables}) { ${issues} }`;
+}
+
+/**
+ * The aliases of the errors that are "Entity not found". Any other error
+ * throws its message, and no error at all throws "no data in the answer".
+ */
+function notFoundAliases(
+  errors: NonNullable<GraphQLAnswer["errors"]>,
+  aliases: string[],
+): Set<string> {
+  const notFound = new Set<string>();
+  for (const error of errors) {
+    const alias = error.path?.[0];
+    if (
+      !error.message.startsWith("Entity not found") ||
+      typeof alias !== "string" ||
+      !aliases.includes(alias)
+    )
+      throw new ReadError("linear", error.message);
+    notFound.add(alias);
+  }
+  if (notFound.size === 0)
+    throw new ReadError("linear", "no data in the answer");
+  return notFound;
+}
 
 function linearReader(
   base: string,
@@ -124,41 +200,33 @@ function linearReader(
     ...(apiKey ? { Authorization: apiKey } : {}),
   };
 
+  /** Ask Linear for `keys`, one alias per key, and parse the answer. */
+  async function postQuery(
+    keys: string[],
+    aliases: string[],
+  ): Promise<GraphQLAnswer> {
+    const response = await fetch(`${base}/graphql`, {
+      method: "POST",
+      headers,
+      cache: "no-store",
+      body: JSON.stringify({
+        query: issueQuery(aliases),
+        variables: Object.fromEntries(aliases.map((a, i) => [a, keys[i]])),
+      }),
+    });
+    if (!response.ok) throw new ReadError("linear", httpReason(response));
+    return answerOf("linear", response, GraphQLAnswer);
+  }
+
   /** One aliased `issue(id:)` per key. Unknown keys are sent again without, until none is left. */
   async function chunk(keys: string[]): Promise<Ticket[]> {
     let asked = keys;
     while (asked.length) {
       const aliases = asked.map((_, i) => `k${i}`);
-      const query = `query(${aliases.map((a) => `$${a}: String!`).join(", ")}) { ${aliases
-        .map((a) => `${a}: issue(id: $${a}) { ${ISSUE_FIELDS} }`)
-        .join(" ")} }`;
-      const response = await fetch(`${base}/graphql`, {
-        method: "POST",
-        headers,
-        cache: "no-store",
-        body: JSON.stringify({
-          query,
-          variables: Object.fromEntries(aliases.map((a, i) => [a, asked[i]])),
-        }),
-      });
-      if (!response.ok) throw new ReadError("linear", httpReason(response));
-      const answer = (await response.json()) as GraphQLAnswer;
-      const errors = answer.errors ?? [];
-      if (errors.length === 0 && answer.data)
-        return asked.map((key, i) => toTicket(key, answer.data![aliases[i]]));
-      const notFound = new Set<string>();
-      for (const error of errors) {
-        const alias = error.path?.[0];
-        if (
-          error.message.startsWith("Entity not found") &&
-          typeof alias === "string" &&
-          aliases.includes(alias)
-        )
-          notFound.add(alias);
-        else throw new ReadError("linear", error.message);
-      }
-      if (notFound.size === 0)
-        throw new ReadError("linear", "no data in the answer");
+      const { data, errors = [] } = await postQuery(asked, aliases);
+      if (errors.length === 0 && data)
+        return asked.map((key, i) => toTicket(key, data[aliases[i]]));
+      const notFound = notFoundAliases(errors, aliases);
       asked = asked.filter((_, i) => !notFound.has(aliases[i]));
     }
     return [];
@@ -178,18 +246,12 @@ function linearReader(
   };
 }
 
-function toTicket(key: string, issue: LinearIssue): Ticket {
-  const ticket = Ticket.safeParse({
-    key,
-    title: issue.title,
-    state: issue.state.name,
-    stateType: issue.state.type,
-    project: issue.project?.name ?? null,
-    projectUrl: issue.project?.url ?? null,
-    milestone: issue.projectMilestone?.name ?? null,
-    parent: issue.parent?.identifier ?? null,
-    brief: briefOf(issue.title, issue.description ?? null),
-  });
+/** The ticket of `key` from its issue in the answer. An issue that fails its schema throws "unexpected answer for <key>". */
+function toTicket(key: string, value: unknown): Ticket {
+  const issue = LinearIssue.safeParse(value);
+  const ticket = Ticket.safeParse(
+    issue.success ? { key, ...issue.data } : undefined,
+  );
   if (!ticket.success)
     throw new ReadError("linear", `unexpected answer for ${key}`);
   return ticket.data;

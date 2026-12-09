@@ -279,6 +279,40 @@ test("a failed bucket read shows the error and no numbers, and is not kept", asy
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
 });
 
+test("a listing page that is not JSON, such as a proxy error page, shows unexpected answer and no numbers", async ({
+  page,
+  stub,
+  start,
+}) => {
+  stub.answer({
+    ...DEFAULT,
+    listBody: "<html><body>Proxy error</body></html>",
+  });
+  const { url } = await start();
+  await page.goto(url);
+  await expect(page.locator("main").getByRole("alert")).toHaveText(
+    `Could not read the transcript bucket: unexpected answer. ${NO_NUMBERS}`,
+  );
+  await expect(page.locator("table")).toHaveCount(0);
+});
+
+test("a Linear answer that fails its schema shows unexpected answer and no numbers", async ({
+  page,
+  stub,
+  start,
+}) => {
+  stub.answer({
+    ...DEFAULT,
+    linearBody: JSON.stringify({ data: [], errors: "none" }),
+  });
+  const { url } = await start();
+  await page.goto(url);
+  await expect(page.locator("main").getByRole("alert")).toHaveText(
+    `Could not read Linear: unexpected answer. ${NO_NUMBERS}`,
+  );
+  await expect(page.locator("table")).toHaveCount(0);
+});
+
 test("a session file that cannot be fetched fails the bucket read", async ({
   page,
   stub,
@@ -557,6 +591,24 @@ test.describe("project page", () => {
     await expect(page.locator(".summary")).toHaveCount(0);
     await expect(page.locator("table")).toHaveCount(0);
     await expectNoReadAt(page);
+  });
+
+  test("a failed read on the No repository page names No repository in the title and the crumbs", async ({
+    page,
+    stub,
+    start,
+  }) => {
+    stub.answer({ ...DEFAULT, linearStatus: 500 });
+    const { url } = await start();
+    await page.goto(`${url}/projects/no-repo`);
+    await expect(page).toHaveTitle("No repository · Craft Console");
+    await expect(page.locator(".crumbs")).toHaveText(
+      "Projects / No repository",
+    );
+    await expect(page.locator("main").getByRole("alert")).toHaveText(
+      `Could not read Linear: 500 Internal Server Error. ${NO_NUMBERS}`,
+    );
+    await expect(page.locator(".summary")).toHaveCount(0);
   });
 
   test("the skipped-files notice shows on the project page as on /", async ({

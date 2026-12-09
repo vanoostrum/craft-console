@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maxShare, monthOf, segmentMonth } from "./max-share";
+import { maxShare, monthOf, segmentMonth, shareMonth } from "./max-share";
 
 const segment = (started_at: string | null, ended_at: string | null) => ({
   started_at,
@@ -70,4 +70,19 @@ describe("maxShare", () => {
     expect(shares[0]).toBeCloseTo(33.333, 3);
     expect(shares[1]).toBeCloseTo(66.667, 3);
   });
+});
+
+describe("shareMonth", () => {
+  // 23:00 UTC on 31 October is already November in Europe/Amsterdam.
+  const EDGE = new Date("2026-10-31T23:00:00Z");
+
+  it.each([
+    ["short", "Nov"],
+    ["long", "November"],
+  ] as const)(
+    "gives the %s name of the month in Europe/Amsterdam",
+    (width, name) => {
+      expect(shareMonth(EDGE, width)).toBe(name);
+    },
+  );
 });

@@ -47,7 +47,7 @@ case "${1:-}" in
     ;;
   drive)
     port="$(cat "$state/port")"
-    CONSOLE_NOW="$now" node "$here/drive.mjs" "http://127.0.0.1:$port" "$state/evidence"
+    CONSOLE_NOW="$now" node --conditions=react-server "$here/drive.mjs" "http://127.0.0.1:$port" "$state/evidence"
     node "$here/states.mjs" "$state/evidence"
     ;;
   live)

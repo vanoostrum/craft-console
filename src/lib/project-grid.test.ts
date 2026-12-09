@@ -1,53 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { attributedSegments, type AttributedSegment } from "./attribution";
-import { byKey, projectGrid, shadeStep, type GridRow } from "./project-grid";
-import type { Ticket } from "./readers";
-import type { Segment, SessionMetadata } from "./session-metadata";
-
-const ticket = (key: string, over: Partial<Ticket> = {}): Ticket => ({
-  key,
-  title: `Feature ${key}`,
-  state: "Done",
-  stateType: "completed",
-  project: "Sample",
-  projectUrl: null,
-  milestone: null,
-  parent: null,
-  brief: null,
-  ...over,
-});
-
-/** A segment of `output` output tokens of claude-opus-5-5: 1M output tokens cost $20. */
-const segment = (
-  ticketKey: string | null,
-  output: number,
-  over: Partial<Segment> = {},
-): Segment => ({
-  step: "build",
-  ticket: ticketKey,
-  started_at: null,
-  ended_at: null,
-  tokens: {
-    "claude-opus-5-5": {
-      input_tokens: 0,
-      output_tokens: output,
-      cache_creation_input_tokens: 0,
-      cache_read_input_tokens: 0,
-    },
-  },
-  subagents: [],
-  ...over,
-});
-
-const session = (repo: string, segments: Segment[]): SessionMetadata => ({
-  repo,
-  branch: "main",
-  session_id: `s-${repo}-${segments.length}`,
-  tickets: [],
-  segments,
-  event: null,
-  uploaded_at: "2026-11-01T00:00:00Z",
-});
+import {
+  gridLines,
+  projectGrid,
+  type GridRow,
+  type Line,
+} from "./project-grid";
+import type { Segment } from "./session-metadata";
+import { segment, session, ticket } from "./test-builders";
 
 const attributed = (segments: Segment[]): AttributedSegment[] =>
   attributedSegments([session("o/r", segments)], []);
@@ -156,16 +116,6 @@ describe("projectGrid", () => {
     ]);
   });
 
-  it("sorts keys by team, then by number", () => {
-    expect(["NAP-100", "CRAFT-2", "NAP-99", "x", "NAP-7"].sort(byKey)).toEqual([
-      "CRAFT-2",
-      "NAP-7",
-      "NAP-99",
-      "NAP-100",
-      "x",
-    ]);
-  });
-
   it("gives null time to a cell and a row with no time data, and time to a cell that has it", () => {
     const grid = projectGrid(
       attributed([
@@ -198,65 +148,41 @@ describe("projectGrid", () => {
   });
 });
 
-describe("attributedSegments", () => {
-  const brief = "https://linear.app/example/document/brief-p-0123456789ab";
-  const briefSegment = segment(null, 1000, { step: "brainstorm", brief });
+describe("gridLines", () => {
+  /** A line as `<depth> <group id>` for a group, or `<depth> <key> in <parent kind>` for a leaf. */
+  const show = (line: Line) =>
+    line.kind === "group"
+      ? `${line.depth} ${line.id}`
+      : `${line.depth} ${line.row.kind === "ticket" ? line.row.ticket.key : "No ticket"} in ${line.parent}`;
 
-  it("moves a brief segment to the plan in the repository with the most of its tickets' segments, the first by name on a tie", () => {
-    const tickets = [
-      ticket("A-1", { title: "Plan: P", brief }),
-      ticket("A-2", { parent: "A-1" }),
-      ticket("A-3", { parent: "A-1" }),
-    ];
-    const moved = attributedSegments(
+  it("gives each group its fold id, and each ticket the kind of its parent, with the fold ids above it", () => {
+    const grid = projectGrid(
+      attributed([
+        segment("A-1", 1000),
+        segment("A-2", 1000),
+        segment("A-3", 1000),
+        segment("S-1", 1000),
+        segment(null, 1000),
+      ]),
       [
-        session("no-repo", [briefSegment]),
-        session("o/b", [segment("A-2", 1)]),
-        session("o/a", [segment("A-3", 1)]),
-      ],
-      tickets,
-    );
-    expect(moved[0]).toMatchObject({ repo: "o/a", ticket: "A-1" });
-  });
-
-  it("prefers the repository of the plan ticket's own segments", () => {
-    const moved = attributedSegments(
-      [
-        session("no-repo", [briefSegment]),
-        session("o/a", [segment("A-2", 1), segment("A-2", 1)]),
-        session("o/b", [segment("A-1", 1)]),
-      ],
-      [
-        ticket("A-1", { title: "Plan: P", brief }),
-        ticket("A-2", { parent: "A-1" }),
+        ticket("A-1", { title: "Plan: A" }),
+        ticket("A-2", { parent: "A-1", milestone: "A: One" }),
+        ticket("A-3", { parent: "A-1", milestone: "A: Two" }),
+        ticket("S-1"),
       ],
     );
-    expect(moved[0]).toMatchObject({ repo: "o/b", ticket: "A-1" });
-  });
-
-  it("leaves a brief segment where it ran when its plan has no segments yet", () => {
-    const moved = attributedSegments(
-      [session("no-repo", [briefSegment])],
-      [ticket("A-1", { title: "Plan: P", brief })],
-    );
-    expect(moved[0]).toMatchObject({ repo: "no-repo", ticket: null });
-  });
-});
-
-describe("shadeStep", () => {
-  it.each([
-    [null, 10, null],
-    [0, 10, null],
-    [5, 0, null],
-    [10, 10, 5],
-    [0.01, 10, 1],
-    [2, 10, 1],
-    [2.01, 10, 2],
-    [4, 10, 2],
-    [6, 10, 3],
-    [8, 10, 4],
-    [8.01, 10, 5],
-  ] as const)("gives %j of %j the step %j", (value, largest, step) => {
-    expect(shadeStep(value, largest)).toBe(step);
+    const lines = gridLines(grid);
+    expect(lines.map(show)).toEqual([
+      "0 plan:A-1",
+      "1 A-1 in plan",
+      "1 plan:A-1/milestone:A: One",
+      "2 A-2 in milestone",
+      "1 plan:A-1/milestone:A: Two",
+      "2 A-3 in milestone",
+      "0 single",
+      "1 S-1 in single",
+      "0 No ticket in null",
+    ]);
+    expect(lines[3].parents).toEqual(["plan:A-1", "plan:A-1/milestone:A: One"]);
   });
 });
