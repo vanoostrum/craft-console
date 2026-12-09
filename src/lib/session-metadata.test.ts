@@ -71,6 +71,13 @@ describe("SessionMetadata", () => {
     expect(SessionMetadata.safeParse(valid).success).toBe(true);
   });
 
+  it("parses the stored repo no-repo as null: outside a repository", () => {
+    expect(SessionMetadata.parse({ ...valid, repo: "no-repo" }).repo).toBe(
+      null,
+    );
+    expect(SessionMetadata.parse({ ...valid, repo: "o/r" }).repo).toBe("o/r");
+  });
+
   it("fails on a missing field", () => {
     const data: Partial<typeof valid> = structuredClone(valid);
     delete data.repo;

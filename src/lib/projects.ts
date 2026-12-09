@@ -1,8 +1,16 @@
 import { attributedSegments, type AttributedSegment } from "./attribution";
-import { PHASES, phaseOf, segmentCost, type Phase } from "./cost";
+import type { Phase } from "./cost";
 import { monthOf, segmentMonth } from "./max-share";
+import { byText, mostCommon } from "./order";
 import type { Ticket } from "./readers";
-import { NO_REPO, type SessionMetadata } from "./session-metadata";
+import {
+  perPhase,
+  phaseSums,
+  sumOf,
+  waitSeconds,
+  workSeconds,
+} from "./segment-sums";
+import { repoSlug, type SessionMetadata } from "./session-metadata";
 
 export type PhaseValues = Record<Phase, number>;
 
@@ -35,29 +43,76 @@ export const NO_REPOSITORY = "No repository";
 
 /** The path of a project page: `/projects/<owner>/<repo>`, or `/projects/no-repo` for the sessions outside a repository. */
 export const projectPath = (repository: string | null) =>
-  `/projects/${repository ?? NO_REPO}`;
+  `/projects/${repoSlug(repository)}`;
 
 /** All ticket keys that the sessions name, each once. */
 export function ticketKeys(sessions: readonly SessionMetadata[]): string[] {
   return [...new Set(sessions.flatMap((session) => session.tickets))];
 }
 
-const zero = (): PhaseValues =>
-  Object.fromEntries(PHASES.map((phase) => [phase, 0])) as PhaseValues;
-
-/** The Linear project of most tickets, the first in alphabetical order on a tie. */
-function projectName(tickets: readonly Ticket[]): string | null {
-  const counts = new Map<string, number>();
-  for (const ticket of tickets)
-    if (ticket.project !== null)
-      counts.set(ticket.project, (counts.get(ticket.project) ?? 0) + 1);
-  const ranked = [...counts].sort(
-    ([a, an], [b, bn]) => bn - an || (a < b ? -1 : a > b ? 1 : 0),
-  );
-  return ranked[0]?.[0] ?? null;
+/** Each value under its key, in the order of the values. */
+function groupBy<K, V>(
+  values: readonly V[],
+  key: (value: V) => K,
+): Map<K, V[]> {
+  const groups = new Map<K, V[]>();
+  for (const value of values)
+    groups.set(key(value), [...(groups.get(key(value)) ?? []), value]);
+  return groups;
 }
 
-const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** The Linear project of most tickets, the first by name on a tie; the repository when none has one; "No repository" outside a repository. */
+function projectName(
+  repository: string | null,
+  named: readonly Ticket[],
+): string {
+  if (repository === null) return NO_REPOSITORY;
+  const names = named.flatMap((t) => (t.project === null ? [] : [t.project]));
+  return mostCommon(names, (name) => name) ?? repository;
+}
+
+/** The cost and time sums of a project's segments, in total, per phase, and in `month`. */
+function projectSums(segments: readonly AttributedSegment[], month: string) {
+  const all = segments.map((s) => s.segment);
+  const total = sumOf(all);
+  const phases = phaseSums(all);
+  const inMonth = segments.filter(
+    (s) => segmentMonth(s.segment, s.session.uploaded_at) === month,
+  );
+  return {
+    cost: total.cost,
+    missingModels: [...total.missing].sort(),
+    workSeconds: workSeconds(total),
+    waitSeconds: waitSeconds(total),
+    phaseCost: perPhase((phase) => phases[phase].cost),
+    phaseWork: perPhase((phase) => phases[phase].work),
+    monthCost: sumOf(inMonth.map((s) => s.segment)).cost,
+  };
+}
+
+/** The row of the sessions in `repository` (null: outside a repository) and the segments that count there. */
+function projectRow(
+  repository: string | null,
+  group: readonly SessionMetadata[],
+  segments: readonly AttributedSegment[],
+  tickets: ReadonlyMap<string, Ticket>,
+  month: string,
+): Project {
+  const named = [...new Set(group.flatMap((s) => s.tickets))].flatMap(
+    (key) => tickets.get(key) ?? [],
+  );
+  const name = projectName(repository, named);
+  return {
+    name,
+    repository,
+    linearUrl:
+      named.find((t) => t.project === name && t.projectUrl !== null)
+        ?.projectUrl ?? null,
+    tickets: named.length,
+    sessions: group.length,
+    ...projectSums(segments, month),
+  };
+}
 
 /**
  * The Projects overview rows, in display order: by cost, highest first, then by
@@ -72,70 +127,26 @@ export function projects(
 ): Project[] {
   const tickets = new Map(found.map((ticket) => [ticket.key, ticket]));
   const month = monthOf(now);
-  const groups = new Map<string, SessionMetadata[]>();
-  for (const session of sessions)
-    groups.set(session.repo, [...(groups.get(session.repo) ?? []), session]);
-  const segments = new Map<string, AttributedSegment[]>();
-  for (const s of attributedSegments(sessions, found))
-    segments.set(s.repo, [...(segments.get(s.repo) ?? []), s]);
-
-  const rows = [...groups].map(([repo, group]): Project => {
-    const keys = new Set(
-      group.flatMap((s) => s.tickets).filter((key) => tickets.has(key)),
-    );
-    const missing = new Set<string>();
-    const phaseCost = zero();
-    const phaseWork = zero();
-    let cost = 0;
-    let monthCost = 0;
-    let work = 0;
-    let wait = 0;
-    let timed = false;
-    for (const { segment, session } of segments.get(repo) ?? []) {
-      const phase = phaseOf(segment.step);
-      const c = segmentCost(segment);
-      c.missing.forEach((model) => missing.add(model));
-      cost += c.eur;
-      phaseCost[phase] += c.eur;
-      if (segmentMonth(segment, session.uploaded_at) === month)
-        monthCost += c.eur;
-      if (
-        segment.work_seconds !== undefined ||
-        segment.wait_seconds !== undefined
-      )
-        timed = true;
-      work += segment.work_seconds ?? 0;
-      wait += segment.wait_seconds ?? 0;
-      phaseWork[phase] += segment.work_seconds ?? 0;
-    }
-    const repository = repo === NO_REPO ? null : repo;
-    const named = [...keys].map((key) => tickets.get(key)!);
-    const name =
-      repository === null ? NO_REPOSITORY : (projectName(named) ?? repository);
-    return {
-      name,
-      repository,
-      linearUrl:
-        named.find((t) => t.project === name && t.projectUrl !== null)
-          ?.projectUrl ?? null,
-      tickets: keys.size,
-      sessions: group.length,
-      cost,
-      missingModels: [...missing].sort(),
-      workSeconds: timed ? work : null,
-      waitSeconds: timed ? wait : null,
-      phaseCost,
-      phaseWork,
-      monthCost,
-    };
-  });
+  const segments = groupBy(attributedSegments(sessions, found), (s) => s.repo);
+  const rows = [...groupBy(sessions, (s) => s.repo)].map(
+    ([repository, group]) =>
+      projectRow(
+        repository,
+        group,
+        segments.get(repository) ?? [],
+        tickets,
+        month,
+      ),
+  );
   const named = rows
-    .filter((row) => row.repository !== null)
+    .filter(
+      (row): row is Project & { repository: string } => row.repository !== null,
+    )
     .sort(
       (a, b) =>
         b.cost - a.cost ||
         byText(a.name, b.name) ||
-        byText(a.repository!, b.repository!),
+        byText(a.repository, b.repository),
     );
   return [...named, ...rows.filter((row) => row.repository === null)];
 }

@@ -40,9 +40,16 @@ const Segment = z.object({
 
 export type Segment = z.infer<typeof Segment>;
 
+/** The stored `repo` value of a session outside a repository, and its URL slug. The parsed `repo` is null. */
+const NO_REPO = "no-repo";
+
+/** The stored and URL form of a parsed `repo`: `no-repo` for null. */
+export const repoSlug = (repo: string | null) => repo ?? NO_REPO;
+
 /** Unknown fields are accepted and dropped at every level, such as `moved_from`. */
 export const SessionMetadata = z.object({
-  repo: z.string(),
+  /** `<owner>/<repo>`, or null for a session outside a repository. */
+  repo: z.string().transform((repo) => (repo === NO_REPO ? null : repo)),
   branch: z.string(),
   session_id: z.string(),
   tickets: z.array(z.string()),
@@ -52,8 +59,5 @@ export const SessionMetadata = z.object({
 });
 
 export type SessionMetadata = z.infer<typeof SessionMetadata>;
-
-/** The `repo` value of a session outside a repository. */
-export const NO_REPO = "no-repo";
 
 export type Tokens = z.infer<typeof Tokens>;

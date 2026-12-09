@@ -151,7 +151,7 @@ export default async function ProjectsPage({
             const share = shares[index];
             return (
               <tr
-                key={row.repository ?? "no-repo"}
+                key={projectPath(row.repository)}
                 className={row.repository === null ? "no-repo" : undefined}
                 data-sessions={row.sessions}
               >

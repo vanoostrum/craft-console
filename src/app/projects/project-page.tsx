@@ -8,9 +8,8 @@ import { projectsRead } from "@/lib/data-source";
 import { formatDuration, formatEuro, formatPlanPrice } from "@/lib/format";
 import { MAX_SHARE_TIME_ZONE, maxShare } from "@/lib/max-share";
 import { projectGrid } from "@/lib/project-grid";
-import { projectPath, projects } from "@/lib/projects";
+import { NO_REPOSITORY, projectPath, projects } from "@/lib/projects";
 import { ReadError } from "@/lib/read-error";
-import { NO_REPO } from "@/lib/session-metadata";
 import { shadeBy } from "@/lib/shade";
 import { ReadErrorNotice, SkippedFilesNotice } from "../read-notices";
 import { ShadeSwitch, withShade } from "../shade-switch";
@@ -31,11 +30,11 @@ const time = (seconds: number | null) =>
   seconds === null ? "—" : formatDuration(seconds);
 
 /**
- * The project of `repo` (a session's `repo` value), its grid, its Max share,
+ * The project of `repo` (a session's `repo` value: null outside a repository), its grid, its Max share,
  * and the read it comes from; null when it has no sessions, or the `ReadError`
  * of a failed read. One read per request.
  */
-const loadProject = cache(async (repo: string) => {
+const loadProject = cache(async (repo: string | null) => {
   const settings = consoleSettings();
   let read;
   try {
@@ -46,7 +45,7 @@ const loadProject = cache(async (repo: string) => {
   }
   const { sessions, unreadable, tickets } = read.value;
   const rows = projects(sessions, tickets, settings.now);
-  const index = rows.findIndex((row) => (row.repository ?? NO_REPO) === repo);
+  const index = rows.findIndex((row) => row.repository === repo);
   if (index < 0) return null;
   const segments = attributedSegments(sessions, tickets).filter(
     (s) => s.repo === repo,
@@ -61,9 +60,9 @@ const loadProject = cache(async (repo: string) => {
 });
 
 /** The name of `repo` when the read failed: its repository, or "No repository". */
-const repoName = (repo: string) => (repo === NO_REPO ? "No repository" : repo);
+const repoName = (repo: string | null) => repo ?? NO_REPOSITORY;
 
-export async function projectMetadata(repo: string): Promise<Metadata> {
+export async function projectMetadata(repo: string | null): Promise<Metadata> {
   const data = await loadProject(repo);
   const name =
     data === null
@@ -79,13 +78,13 @@ export async function ProjectPage({
   repo,
   searchParams,
 }: {
-  repo: string;
+  repo: string | null;
   searchParams: SearchParams;
 }) {
   const shade = shadeBy((await searchParams).shade);
   const data = await loadProject(repo);
   if (data === null) notFound();
-  const path = projectPath(repo === NO_REPO ? null : repo);
+  const path = projectPath(repo);
   /** The top bar, then the crumbs and `content` in main. */
   const frame = (name: string, content: React.ReactNode) => (
     <>
