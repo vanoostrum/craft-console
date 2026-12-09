@@ -14,10 +14,15 @@ const job = (name: string) => {
   return start < 0 ? "" : next < 0 ? rest : rest.slice(0, next + 1);
 };
 
-test("the verify skill runs pnpm metrics after pnpm build, and the report never fails it", () => {
-  const verify = section(skill(), "Verify (same as the `checks` CI job)");
-  expect(verify).toMatch(/pnpm build[^\n]*\npnpm metrics/);
-  expect(verify).toContain("never fails the verify");
+const verifySection = () =>
+  section(skill(), "Verify (same as the `checks` CI job)");
+
+test("the verify skill runs pnpm metrics right after pnpm build", () => {
+  expect(verifySection()).toMatch(/pnpm build[^\n]*\npnpm metrics/);
+});
+
+test("the verify skill says the metric report never fails the verify", () => {
+  expect(verifySection()).toContain("never fails the verify");
 });
 
 test("the verify skill says how to print the codebase form and returns the report", () => {
