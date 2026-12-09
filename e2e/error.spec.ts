@@ -1,8 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   ERROR_HEADING,
+  ERROR_LEAD,
   ERROR_MARKER,
   ERROR_NOTICE,
+  ERROR_TITLE,
   startErrorApp,
   type App,
 } from "./app-server";
@@ -35,17 +37,13 @@ for (const path of ["/", "/versions", "/projects/vanoostrum/nap-time"])
   }) => {
     const response = await page.goto(`${app.url}${path}`);
     expect(response!.status()).toBe(500);
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Something went wrong" }),
-    ).toHaveText(ERROR_HEADING);
-    expect(await page.evaluate(() => document.title)).toBe(
-      "Error · Craft Console",
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      ERROR_HEADING,
     );
+    expect(await page.evaluate(() => document.title)).toBe(ERROR_TITLE);
     await expectTopBar(page, null);
     await expect(page.getByRole("group", { name: "Shade by" })).toHaveCount(0);
-    await expect(page.locator(".notice.error strong")).toHaveText(
-      "The page could not load.",
-    );
+    await expect(page.locator(".notice.error strong")).toHaveText(ERROR_LEAD);
     const id = await shownId(page);
     expect(app.log()).toContain(`digest: '${id}'`);
   });

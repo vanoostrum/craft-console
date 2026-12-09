@@ -15,13 +15,20 @@ export type App = { url: string; log: () => string; stop: () => void };
  */
 export const ERROR_MARKER = "wrong-plan-eur-7f3e";
 
+/** The title of design/pages/error/default.html. */
+export const ERROR_TITLE = "Error · Craft Console";
+
 /** The heading of design/pages/error/default.html, with its sub. */
 export const ERROR_HEADING =
   "Something went wrong / the Console hit an error it did not expect";
 
+/** The bold lead of the notice of design/pages/error/default.html. */
+export const ERROR_LEAD = "The page could not load.";
+
 /** The notice copy of design/pages/error/default.html, with the error id caught. */
-export const ERROR_NOTICE =
-  /^The page could not load\. Try again\. If the error stays, check the Console's settings and its server log\. Error id: (\S+)\.$/;
+export const ERROR_NOTICE = new RegExp(
+  `^${ERROR_LEAD.replace(".", "\\.")} Try again\\. If the error stays, check the Console's settings and its server log\\. Error id: (\\S+)\\.$`,
+);
 
 /**
  * Run `node <args>` from the repository root on a free port, with `env` over a

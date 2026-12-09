@@ -13,6 +13,7 @@ import {
   ERROR_HEADING,
   ERROR_MARKER,
   ERROR_NOTICE,
+  ERROR_TITLE,
   startErrorApp,
 } from "../../../../e2e/app-server.ts";
 
@@ -41,8 +42,7 @@ try {
       `title: ${title}`,
       `main text:\n${await tab.locator("main").innerText()}`,
     );
-    if (title !== "Error · Craft Console")
-      failures.push(`${where}: title "${title}"`);
+    if (title !== ERROR_TITLE) failures.push(`${where}: title "${title}"`);
     if (heading.replace(/\s+/g, " ") !== ERROR_HEADING)
       failures.push(`${where}: heading "${heading}"`);
     const id = ERROR_NOTICE.exec(noticeText)?.[1];
