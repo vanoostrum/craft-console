@@ -593,6 +593,24 @@ test.describe("project page", () => {
     await expectNoReadAt(page);
   });
 
+  test("a failed read on the No repository page names No repository in the title and the crumbs", async ({
+    page,
+    stub,
+    start,
+  }) => {
+    stub.answer({ ...DEFAULT, linearStatus: 500 });
+    const { url } = await start();
+    await page.goto(`${url}/projects/no-repo`);
+    await expect(page).toHaveTitle("No repository · Craft Console");
+    await expect(page.locator(".crumbs")).toHaveText(
+      "Projects / No repository",
+    );
+    await expect(page.locator("main").getByRole("alert")).toHaveText(
+      `Could not read Linear: 500 Internal Server Error. ${NO_NUMBERS}`,
+    );
+    await expect(page.locator(".summary")).toHaveCount(0);
+  });
+
   test("the skipped-files notice shows on the project page as on /", async ({
     page,
     stub,
