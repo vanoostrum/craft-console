@@ -227,7 +227,7 @@ function expectedRows() {
     ...all.filter((g) => g.repo === "no-repo"),
   ];
   const monthTotal = ordered.reduce((sum, g) => sum + g.month, 0);
-  // Mirrors the phase bar title in src/app/page.tsx.
+  // Mirrors the phase bar title in src/lib/phase-mix.ts.
   const title = (values, empty) => {
     const total = PHASES.reduce((sum, p) => sum + values[p], 0);
     if (!(total > 0)) return empty;

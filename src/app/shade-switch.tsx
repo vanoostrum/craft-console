@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ShadeBy } from "@/lib/shade";
+import type { ShadeBy } from "@/lib/search-params";
 
 /** A link to `path` that keeps the craft time shading: `?shade=time` only when the page shows craft time. */
 export const withShade = (path: string, shade: ShadeBy) =>

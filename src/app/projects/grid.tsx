@@ -2,43 +2,18 @@
 
 import { useState } from "react";
 import { PHASES } from "@/lib/cost";
-import { formatDuration, formatEuro } from "@/lib/format";
+import { formatEuro, formatTime } from "@/lib/format";
 import {
-  shadeStep,
+  gridLines,
   type Cell,
   type GridRow,
+  type Line,
   type ProjectGrid,
   type Sums,
 } from "@/lib/project-grid";
-import type { ShadeBy } from "@/lib/shade";
-
-const time = (seconds: number | null) =>
-  seconds === null ? "—" : formatDuration(seconds);
-
-/** One rendered row: its group id for a fold button, and the groups above it. */
-type Line = {
-  row: GridRow;
-  id: string | null;
-  parents: string[];
-  depth: number;
-};
-
-function lines(rows: readonly GridRow[], parents: string[], depth = 0): Line[] {
-  return rows.flatMap((row): Line[] => {
-    if (row.kind === "ticket" || row.kind === "noTicket")
-      return [{ row, id: null, parents, depth }];
-    const id =
-      row.kind === "plan"
-        ? `plan:${row.key}`
-        : row.kind === "milestone"
-          ? `${parents.at(-1)}/milestone:${row.label}`
-          : "single";
-    return [
-      { row, id, parents, depth },
-      ...lines(row.rows, [...parents, id], depth + 1),
-    ];
-  });
-}
+import type { ShadeBy } from "@/lib/search-params";
+import { shadeClass } from "@/lib/shade";
+import { PhaseCell } from "../phase-cell";
 
 const label = (row: GridRow) =>
   row.kind === "plan" || row.kind === "milestone"
@@ -47,27 +22,103 @@ const label = (row: GridRow) =>
       ? "Single tickets"
       : "";
 
-function CellTd({ cell, shade }: { cell: Cell; shade: string | null }) {
-  if (cell === null) return <td className="empty">·</td>;
-  return (
-    <td className={shade === null ? "cell" : `cell ${shade}`}>
-      <div>{formatEuro(cell.cost)}</div>
-      {cell.workSeconds !== null && (
-        <div>{formatDuration(cell.workSeconds)}</div>
-      )}
-    </td>
-  );
-}
-
-function Totals({ sums }: { sums: Sums }) {
+/** The phase cells and the totals of a row, each phase cell in its shade class `step`. */
+function RowCells({
+  sums,
+  step,
+}: {
+  sums: Sums;
+  step: (cell: Cell) => string | null;
+}) {
   return (
     <>
+      {PHASES.map((phase) => (
+        <PhaseCell
+          key={phase}
+          cell={sums.cells[phase]}
+          step={step(sums.cells[phase])}
+        />
+      ))}
       <td className="tot sep">{formatEuro(sums.cost)}</td>
-      <td className="tot">{time(sums.workSeconds)}</td>
-      <td className="wait">{time(sums.waitSeconds)}</td>
+      <td className="tot">{formatTime(sums.workSeconds)}</td>
+      <td className="wait">{formatTime(sums.waitSeconds)}</td>
     </>
   );
 }
+
+const unshaded = () => null;
+
+/** A ticket row or the No ticket row: the rows with shaded cells. */
+function LeafRow({
+  line,
+  hidden,
+  step,
+}: {
+  line: Line & { kind: "leaf" };
+  hidden: boolean;
+  step: (cell: Cell) => string | null;
+}) {
+  const { row } = line;
+  if (row.kind === "noTicket")
+    return (
+      <tr className="group no-ticket">
+        <td>No ticket</td>
+        <RowCells sums={row.sums} step={step} />
+      </tr>
+    );
+  const t = row.ticket;
+  return (
+    <tr
+      className={line.parent === "milestone" ? "in-milestone" : "in-plan"}
+      hidden={hidden}
+    >
+      <td>
+        <span className="key">{t.key}</span>
+        {t.title}
+        <span className="state">{t.state}</span>
+      </td>
+      <RowCells sums={row.sums} step={step} />
+    </tr>
+  );
+}
+
+/** A group row with its fold button. */
+function GroupRow({
+  line,
+  hidden,
+  open,
+  toggle,
+}: {
+  line: Line & { kind: "group" };
+  hidden: boolean;
+  open: boolean;
+  toggle: () => void;
+}) {
+  const name = label(line.row);
+  return (
+    <tr className={line.depth > 0 ? "milestone" : "group"} hidden={hidden}>
+      <td>
+        <button
+          type="button"
+          className="fold"
+          aria-expanded={open}
+          aria-label={`${open ? "Fold" : "Open"} ${name}`}
+          onClick={toggle}
+        />
+        {name}
+      </td>
+      <RowCells sums={line.row.sums} step={unshaded} />
+    </tr>
+  );
+}
+
+/** The React key of a line: unique in its grid. */
+const lineKey = (line: Line) =>
+  line.kind === "group"
+    ? line.id
+    : line.row.kind === "noTicket"
+      ? "no-ticket"
+      : `${line.parents.join("/")}/${line.row.ticket.key}`;
 
 /**
  * The tickets × phases grid. It holds the fold state: every group is open on
@@ -82,15 +133,7 @@ export function Grid({ grid, shade }: { grid: ProjectGrid; shade: ShadeBy }) {
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  const largest =
-    shade === "cost" ? grid.largest.cost : grid.largest.workSeconds;
-  const step = (cell: Cell) => {
-    const n = shadeStep(
-      cell === null ? null : shade === "cost" ? cell.cost : cell.workSeconds,
-      largest,
-    );
-    return n === null ? null : `c${n}`;
-  };
+  const step = (cell: Cell) => shadeClass(cell, grid.largest, shade);
 
   return (
     <table className="grid">
@@ -106,81 +149,28 @@ export function Grid({ grid, shade }: { grid: ProjectGrid; shade: ShadeBy }) {
         </tr>
       </thead>
       <tbody>
-        {lines(grid.rows, []).map(({ row, id, parents, depth }) => {
-          const hidden = parents.some((p) => folded.has(p));
-          if (row.kind === "ticket") {
-            const t = row.ticket;
-            return (
-              <tr
-                key={`${parents.join("/")}/${t.key}`}
-                className={
-                  parents.at(-1)?.includes("/milestone:")
-                    ? "in-milestone"
-                    : "in-plan"
-                }
-                hidden={hidden}
-              >
-                <td>
-                  <span className="key">{t.key}</span>
-                  {t.title}
-                  <span className="state">{t.state}</span>
-                </td>
-                {PHASES.map((phase) => (
-                  <CellTd
-                    key={phase}
-                    cell={row.sums.cells[phase]}
-                    shade={step(row.sums.cells[phase])}
-                  />
-                ))}
-                <Totals sums={row.sums} />
-              </tr>
-            );
-          }
-          if (row.kind === "noTicket")
-            return (
-              <tr key="no-ticket" className="group no-ticket">
-                <td>No ticket</td>
-                {PHASES.map((phase) => (
-                  <CellTd
-                    key={phase}
-                    cell={row.sums.cells[phase]}
-                    shade={step(row.sums.cells[phase])}
-                  />
-                ))}
-                <Totals sums={row.sums} />
-              </tr>
-            );
-          const open = !folded.has(id!);
-          const name = label(row);
-          return (
-            <tr
-              key={id}
-              className={depth > 0 ? "milestone" : "group"}
+        {gridLines(grid).map((line) => {
+          const hidden = line.parents.some((p) => folded.has(p));
+          return line.kind === "leaf" ? (
+            <LeafRow
+              key={lineKey(line)}
+              line={line}
               hidden={hidden}
-            >
-              <td>
-                <button
-                  type="button"
-                  className="fold"
-                  aria-expanded={open}
-                  aria-label={`${open ? "Fold" : "Open"} ${name}`}
-                  onClick={() => toggle(id!)}
-                />
-                {name}
-              </td>
-              {PHASES.map((phase) => (
-                <CellTd key={phase} cell={row.sums.cells[phase]} shade={null} />
-              ))}
-              <Totals sums={row.sums} />
-            </tr>
+              step={step}
+            />
+          ) : (
+            <GroupRow
+              key={lineKey(line)}
+              line={line}
+              hidden={hidden}
+              open={!folded.has(line.id)}
+              toggle={() => toggle(line.id)}
+            />
           );
         })}
         <tr className="total">
           <td>Total</td>
-          {PHASES.map((phase) => (
-            <CellTd key={phase} cell={grid.total.cells[phase]} shade={null} />
-          ))}
-          <Totals sums={grid.total} />
+          <RowCells sums={grid.total} step={unshaded} />
         </tr>
       </tbody>
     </table>
