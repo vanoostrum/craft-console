@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { phaseOf, segmentCost } from "./cost";
+import {
+  allMissingModels,
+  missingCostNote,
+  phaseOf,
+  segmentCost,
+} from "./cost";
 import type { Segment } from "./session-metadata";
 
 const usage = (input: number, output: number, write: number, read: number) => ({
@@ -113,5 +118,29 @@ describe("phaseOf", () => {
     [null, "other"],
   ] as const)("gives %j the phase %s", (step, phase) => {
     expect(phaseOf(step)).toBe(phase);
+  });
+});
+
+describe("allMissingModels", () => {
+  it("gives each missing model of the rows once, sorted", () => {
+    expect(
+      allMissingModels([
+        { missingModels: ["m-b", "m-c"] },
+        { missingModels: [] },
+        { missingModels: ["m-a", "m-b"] },
+      ]),
+    ).toEqual(["m-a", "m-b", "m-c"]);
+  });
+
+  it("gives no models for no rows", () => {
+    expect(allMissingModels([])).toEqual([]);
+  });
+});
+
+describe("missingCostNote", () => {
+  it("names two or more models in the plural, as given", () => {
+    expect(missingCostNote(["m-a", "m-b"])).toBe(
+      "* Some cost is missing: m-a, m-b are not in the price table. Their tokens are left out of the cost.",
+    );
   });
 });

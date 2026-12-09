@@ -1,5 +1,5 @@
 /** The calendar months of the Max share are months in this time zone. */
-export const MAX_SHARE_TIME_ZONE = "Europe/Amsterdam";
+const MAX_SHARE_TIME_ZONE = "Europe/Amsterdam";
 
 const parts = new Intl.DateTimeFormat("en-CA", {
   timeZone: MAX_SHARE_TIME_ZONE,
@@ -38,4 +38,12 @@ export function maxShare(
   return projects.map((p) =>
     total > 0 && p.monthCost > 0 ? (priceEur * p.monthCost) / total : null,
   );
+}
+
+/** The name of the month of `now` in Europe/Amsterdam, the month of the Max share: `Nov` or `November`. */
+export function shareMonth(now: Date, width: "short" | "long"): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: width,
+    timeZone: MAX_SHARE_TIME_ZONE,
+  }).format(now);
 }

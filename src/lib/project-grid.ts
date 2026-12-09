@@ -64,16 +64,6 @@ function sums(phases: PhaseSums): Sums {
   };
 }
 
-/** The shade step 1 to 5 of a cell value, relative to the largest; null for no value, 0, or no largest. */
-export function shadeStep(
-  value: number | null,
-  largest: number,
-): 1 | 2 | 3 | 4 | 5 | null {
-  if (value === null || !(value > 0) || !(largest > 0)) return null;
-  return Math.min(5, Math.max(1, Math.ceil((5 * value) / largest))) as
-    1 | 2 | 3 | 4 | 5;
-}
-
 /** The sums per ticket that Linear knows, and of the segments of no known ticket; null when there are none. */
 function ticketSums(
   segments: readonly AttributedSegment[],
@@ -192,4 +182,55 @@ export function projectGrid(
       shaded.map(sums).flatMap((row) => PHASES.map((p) => row.cells[p])),
     ),
   };
+}
+
+/** The kind of a group row, which folds: a plan, a milestone, or Single tickets. */
+type GroupKind = "plan" | "milestone" | "single";
+
+/**
+ * One rendered row of the grid. A group line has the fold id of its group. A
+ * leaf line, a ticket or No ticket, has the kind of the group it is in, or null
+ * at the top. `parents` holds the fold ids of the groups above the line.
+ */
+export type Line = { parents: string[]; depth: number } & (
+  | { kind: "group"; row: Extract<GridRow, { kind: GroupKind }>; id: string }
+  | {
+      kind: "leaf";
+      row: Extract<GridRow, { kind: "ticket" | "noTicket" }>;
+      parent: GroupKind | null;
+    }
+);
+
+/** The fold id of a group: unique in its grid. */
+function foldId(
+  row: Extract<GridRow, { kind: GroupKind }>,
+  parent: string | null,
+): string {
+  if (row.kind === "plan") return `plan:${row.key}`;
+  if (row.kind === "milestone") return `${parent}/milestone:${row.label}`;
+  return "single";
+}
+
+function linesOf(
+  rows: readonly GridRow[],
+  parent: { kind: GroupKind; id: string } | null,
+  parents: string[],
+): Line[] {
+  const depth = parents.length;
+  return rows.flatMap((row): Line[] => {
+    if (row.kind === "ticket" || row.kind === "noTicket")
+      return [
+        { kind: "leaf", row, parent: parent?.kind ?? null, parents, depth },
+      ];
+    const id = foldId(row, parent?.id ?? null);
+    return [
+      { kind: "group", row, id, parents, depth },
+      ...linesOf(row.rows, { kind: row.kind, id }, [...parents, id]),
+    ];
+  });
+}
+
+/** The rows of the grid in display order, depth first, as lines. */
+export function gridLines(grid: ProjectGrid): Line[] {
+  return linesOf(grid.rows, null, []);
 }

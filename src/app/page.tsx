@@ -1,54 +1,41 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { consoleSettings } from "@/lib/console-data";
-import { PHASES, type Phase } from "@/lib/cost";
-import { projectsRead } from "@/lib/data-source";
-import { formatDuration, formatEuro, formatPlanPrice } from "@/lib/format";
-import { MAX_SHARE_TIME_ZONE, maxShare } from "@/lib/max-share";
-import { projectPath, projects, type PhaseValues } from "@/lib/projects";
+import { consoleSettings, type ConsoleSettings } from "@/lib/console-data";
+import { allMissingModels, PHASES } from "@/lib/cost";
+import { projectsRead, type ProjectsRead } from "@/lib/data-source";
+import {
+  formatCost,
+  formatEuro,
+  formatPlanPrice,
+  formatShare,
+  formatTime,
+} from "@/lib/format";
+import { BUCKET } from "@/lib/live-readers";
+import { maxShare, shareMonth } from "@/lib/max-share";
+import { phaseMix } from "@/lib/phase-mix";
+import { perTicket, projectPath, projects, type Project } from "@/lib/projects";
 import { ReadError } from "@/lib/read-error";
-import { shadeBy, type ShadeBy } from "@/lib/shade";
+import {
+  readShade,
+  type SearchParams,
+  type ShadeBy,
+} from "@/lib/search-params";
+import { SHADE_LABEL } from "@/lib/shade";
+import { MissingCostNote } from "./missing-cost-note";
+import { PageFrame, PanelHead } from "./page-frame";
 import { ReadErrorNotice, SkippedFilesNotice } from "./read-notices";
-import { ShadeSwitch, withShade } from "./shade-switch";
-import { TopBar } from "./top-bar";
+import { withShade } from "./shade-switch";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Projects · Craft Console" };
 
-const BUCKET_URL =
-  "https://console.cloud.google.com/storage/browser/craft-transcripts";
+const BUCKET_URL = `https://console.cloud.google.com/storage/browser/${BUCKET}`;
 
-const SHADE_LABEL: Record<ShadeBy, string> = {
-  cost: "cost",
-  time: "craft time",
-};
-
-const monthName = (now: Date, month: "short" | "long") =>
-  new Intl.DateTimeFormat("en-US", {
-    month,
-    timeZone: MAX_SHARE_TIME_ZONE,
-  }).format(now);
-
-function PhaseMix({ values, shade }: { values: PhaseValues; shade: ShadeBy }) {
-  const total = PHASES.reduce((sum, phase) => sum + values[phase], 0);
-  if (!(total > 0))
-    return (
-      <div
-        className="mix"
-        title={shade === "cost" ? "no cost" : "no craft time"}
-      />
-    );
-  const parts = PHASES.filter((phase) => values[phase] > 0).map(
-    (phase: Phase) => ({ phase, share: (100 * values[phase]) / total }),
-  );
+function PhaseMix({ row, shade }: { row: Project; shade: ShadeBy }) {
+  const { title, parts } = phaseMix(row, shade);
   return (
-    <div
-      className="mix"
-      title={parts
-        .map(({ phase, share }) => `${phase} ${Math.round(share)}%`)
-        .join(", ")}
-    >
+    <div className="mix" title={title}>
       {parts.map(({ phase, share }) => (
         <span
           key={phase}
@@ -60,69 +47,65 @@ function PhaseMix({ values, shade }: { values: PhaseValues; shade: ShadeBy }) {
   );
 }
 
-const time = (seconds: number | null) =>
-  seconds === null ? "—" : formatDuration(seconds);
-
-export default async function ProjectsPage({
-  searchParams,
+function ProjectRow({
+  row,
+  share,
+  shade,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  row: Project;
+  share: number | null;
+  shade: ShadeBy;
 }) {
-  const shade = shadeBy((await searchParams).shade);
-  const settings = consoleSettings();
-  const label = SHADE_LABEL[shade];
-  const heading = (
-    <h1 id="projects-title">
-      Projects{" "}
-      <span className="sub">
-        / cost at API list prices, craft working time · phase mix by {label}
-      </span>
-    </h1>
+  const average = perTicket(row);
+  return (
+    <tr
+      className={row.repository === null ? "no-repo" : undefined}
+      data-sessions={row.sessions}
+    >
+      <td className="name">
+        <Link href={withShade(projectPath(row.repository), shade)}>
+          {row.name}
+        </Link>
+        {row.repository !== null && (
+          <>
+            {/* A break point, so a long name can wrap on a phone. */}
+            <wbr />
+            <span className="repo">{row.repository}</span>
+          </>
+        )}
+      </td>
+      <td className="num">{row.tickets}</td>
+      <td className="num strong">
+        {formatEuro(row.cost)}
+        {row.missingModels.length > 0 && " *"}
+      </td>
+      <td className="num">{formatCost(average.cost)}</td>
+      <td className="num strong">{formatTime(row.workSeconds)}</td>
+      <td className="num">{formatTime(average.workSeconds)}</td>
+      <td className="num wait">{formatTime(row.waitSeconds)}</td>
+      <td className="num est">{formatShare(share)}</td>
+      <td>
+        <PhaseMix row={row} shade={shade} />
+      </td>
+    </tr>
   );
-  const bucketLink = (
-    <a className="primary" href={BUCKET_URL}>
-      Open the bucket
-    </a>
-  );
-  const page = (content: React.ReactNode) => (
-    <>
-      <TopBar current="/" tools={<ShadeSwitch path="/" current={shade} />} />
-      <main>
-        <section className="panel" aria-labelledby="projects-title">
-          {content}
-        </section>
-      </main>
-    </>
-  );
+}
 
-  let read;
-  try {
-    read = await projectsRead();
-  } catch (error) {
-    if (!(error instanceof ReadError)) throw error;
-    return page(
-      <>
-        <div className="panel-head">
-          {heading}
-          {bucketLink}
-        </div>
-        <ReadErrorNotice error={error} />
-      </>,
-    );
-  }
-
-  const { sessions, unreadable, tickets } = read.value;
-  const rows = projects(sessions, tickets, settings.now);
+/** The table of projects, the legend, and the notes of a read. */
+function ProjectsTable({
+  read,
+  settings,
+  shade,
+}: {
+  read: ProjectsRead;
+  settings: ConsoleSettings;
+  shade: ShadeBy;
+}) {
+  const rows = projects(read.sessions, read.tickets, settings.now);
   const shares = maxShare(rows, settings.maxPlanEur);
-  const missing = [...new Set(rows.flatMap((row) => row.missingModels))].sort();
-
-  return page(
+  return (
     <>
-      <div className="panel-head">
-        {heading}
-        {bucketLink}
-      </div>
-      <SkippedFilesNotice unreadable={unreadable} />
+      <SkippedFilesNotice unreadable={read.unreadable} />
       <table>
         <thead>
           <tr>
@@ -134,9 +117,9 @@ export default async function ProjectsPage({
             <th className="num">Avg time</th>
             <th className="num">Waiting on you</th>
             <th className="num">
-              Max share · {monthName(settings.now, "short")}
+              Max share · {shareMonth(settings.now, "short")}
             </th>
-            <th className="mix-col">Phase mix · {label}</th>
+            <th className="mix-col">Phase mix · {SHADE_LABEL[shade]}</th>
           </tr>
         </thead>
         <tbody>
@@ -147,53 +130,14 @@ export default async function ProjectsPage({
               </td>
             </tr>
           )}
-          {rows.map((row, index) => {
-            const share = shares[index];
-            return (
-              <tr
-                key={projectPath(row.repository)}
-                className={row.repository === null ? "no-repo" : undefined}
-                data-sessions={row.sessions}
-              >
-                <td className="name">
-                  <Link href={withShade(projectPath(row.repository), shade)}>
-                    {row.name}
-                  </Link>
-                  {row.repository !== null && (
-                    <>
-                      {/* A break point, so a long name can wrap on a phone. */}
-                      <wbr />
-                      <span className="repo">{row.repository}</span>
-                    </>
-                  )}
-                </td>
-                <td className="num">{row.tickets}</td>
-                <td className="num strong">
-                  {formatEuro(row.cost)}
-                  {row.missingModels.length > 0 && " *"}
-                </td>
-                <td className="num">
-                  {row.tickets > 0 ? formatEuro(row.cost / row.tickets) : "—"}
-                </td>
-                <td className="num strong">{time(row.workSeconds)}</td>
-                <td className="num">
-                  {row.workSeconds !== null && row.tickets > 0
-                    ? formatDuration(row.workSeconds / row.tickets)
-                    : "—"}
-                </td>
-                <td className="num wait">{time(row.waitSeconds)}</td>
-                <td className="num est">
-                  {share === null ? "—" : `≈ €${Math.round(share)}`}
-                </td>
-                <td>
-                  <PhaseMix
-                    values={shade === "cost" ? row.phaseCost : row.phaseWork}
-                    shade={shade}
-                  />
-                </td>
-              </tr>
-            );
-          })}
+          {rows.map((row, index) => (
+            <ProjectRow
+              key={projectPath(row.repository)}
+              row={row}
+              share={shares[index]}
+              shade={shade}
+            />
+          ))}
         </tbody>
       </table>
       {rows.length > 0 && (
@@ -206,20 +150,45 @@ export default async function ProjectsPage({
               </span>
             ))}
           </div>
-          {missing.length > 0 && (
-            <p className="note">
-              {missing.length === 1
-                ? `* Some cost is missing: ${missing[0]} is not in the price table. Its tokens are left out of the cost.`
-                : `* Some cost is missing: ${missing.join(", ")} are not in the price table. Their tokens are left out of the cost.`}
-            </p>
-          )}
+          <MissingCostNote models={allMissingModels(rows)} />
           <p className="note">
             Max share: your {formatPlanPrice(settings.maxPlanEur)} Max plan for{" "}
-            {monthName(settings.now, "long")}, split over the projects by their
+            {shareMonth(settings.now, "long")}, split over the projects by their
             cost this month. An estimate: it assumes all Max use is craft.
           </p>
         </>
       )}
-    </>,
+    </>
+  );
+}
+
+export default async function ProjectsPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
+  const shade = await readShade(searchParams);
+  const settings = consoleSettings();
+  const read = await projectsRead();
+  return (
+    <PageFrame current="/" shade={{ path: "/", current: shade }}>
+      <section className="panel" aria-labelledby="projects-title">
+        <PanelHead
+          id="projects-title"
+          title="Projects"
+          sub={`/ cost at API list prices, craft working time · phase mix by ${SHADE_LABEL[shade]}`}
+          action={
+            <a className="primary" href={BUCKET_URL}>
+              Open the bucket
+            </a>
+          }
+        />
+        {read instanceof ReadError ? (
+          <ReadErrorNotice error={read} />
+        ) : (
+          <ProjectsTable read={read.value} settings={settings} shade={shade} />
+        )}
+      </section>
+    </PageFrame>
   );
 }

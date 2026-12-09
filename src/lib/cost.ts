@@ -66,3 +66,18 @@ export function segmentCost(segment: Segment): Cost {
     eur += tokensCost(subagent.tokens, missing);
   return { eur, missing: [...missing].sort() };
 }
+
+/** Every missing model of these rows, each once, sorted. */
+export function allMissingModels(
+  rows: readonly { missingModels: readonly string[] }[],
+): string[] {
+  return [...new Set(rows.flatMap((row) => row.missingModels))].sort();
+}
+
+/** The note under a table with missing cost, for these sorted models; null when none is missing. */
+export function missingCostNote(models: readonly string[]): string | null {
+  if (models.length === 0) return null;
+  return models.length === 1
+    ? `* Some cost is missing: ${models[0]} is not in the price table. Its tokens are left out of the cost.`
+    : `* Some cost is missing: ${models.join(", ")} are not in the price table. Their tokens are left out of the cost.`;
+}

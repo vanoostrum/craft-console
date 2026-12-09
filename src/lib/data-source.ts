@@ -3,6 +3,7 @@ import { cachedRead, type Cached } from "./cached-read";
 import { consoleSettings, type ConsoleSettings } from "./console-data";
 import { fixtureReaders } from "./fixture-readers";
 import { liveReaders } from "./live-readers";
+import { ReadError } from "./read-error";
 import type { Readers, Ticket } from "./readers";
 import { ticketKeys } from "./projects";
 import type { SessionMetadata } from "./session-metadata";
@@ -45,8 +46,11 @@ export async function readProjects(readers: Readers): Promise<ProjectsRead> {
 
 let projects: (() => Promise<Cached<ProjectsRead>>) | undefined;
 
-/** The read for the Projects page and the project pages, kept for 5 minutes. A failed read throws a `ReadError` and is not kept. */
-export function projectsRead(): Promise<Cached<ProjectsRead>> {
+/** The read for the Projects page, the project pages, and the Craft versions page, kept for 5 minutes. A failed read returns its ReadError and is not kept. Every other error is thrown again. */
+export function projectsRead(): Promise<Cached<ProjectsRead> | ReadError> {
   projects ??= cachedRead(() => readProjects(selectReaders(consoleSettings())));
-  return projects();
+  return projects().catch((error: unknown) => {
+    if (error instanceof ReadError) return error;
+    throw error;
+  });
 }

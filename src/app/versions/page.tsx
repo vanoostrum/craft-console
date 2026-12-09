@@ -1,18 +1,23 @@
 import type { Metadata } from "next";
-import { PHASES } from "@/lib/cost";
+import { allMissingModels, PHASES } from "@/lib/cost";
 import {
   craftVersions,
   type Change,
-  type VersionCell,
+  type VersionRow,
 } from "@/lib/craft-versions";
-import { projectsRead } from "@/lib/data-source";
-import { formatDuration, formatEuro } from "@/lib/format";
-import { shadeStep } from "@/lib/project-grid";
+import { projectsRead, type ProjectsRead } from "@/lib/data-source";
+import { formatEuro, formatTime } from "@/lib/format";
 import { ReadError } from "@/lib/read-error";
-import { shadeBy, type ShadeBy } from "@/lib/shade";
+import {
+  readShade,
+  type SearchParams,
+  type ShadeBy,
+} from "@/lib/search-params";
+import { SHADE_LABEL, shadeClass } from "@/lib/shade";
+import { MissingCostNote } from "../missing-cost-note";
+import { PageFrame, PanelHead } from "../page-frame";
+import { PhaseCell } from "../phase-cell";
 import { ReadErrorNotice, SkippedFilesNotice } from "../read-notices";
-import { ShadeSwitch } from "../shade-switch";
-import { TopBar } from "../top-bar";
 
 export const dynamic = "force-dynamic";
 
@@ -40,82 +45,67 @@ function Delta({ change }: { change: Change }) {
   );
 }
 
-function CellTd({ cell, step }: { cell: VersionCell | null; step: string }) {
-  if (cell === null) return <td className="empty">·</td>;
+function VersionLine({
+  row,
+  largest,
+  shade,
+}: {
+  row: VersionRow;
+  largest: { cost: number; workSeconds: number };
+  shade: ShadeBy;
+}) {
   return (
-    <td className={step ? `cell ${step}` : "cell"}>
-      <div>{formatEuro(cell.cost)}</div>
-      {cell.workSeconds !== null && (
-        <div>{formatDuration(cell.workSeconds)}</div>
-      )}
-    </td>
+    <tr className={row.version === null ? "unknown" : undefined}>
+      <td>
+        {row.version === null ? (
+          "Unknown version"
+        ) : (
+          <span className="key">{row.version}</span>
+        )}
+      </td>
+      <td>{row.tickets}</td>
+      {PHASES.map((phase) => (
+        <PhaseCell
+          key={phase}
+          cell={row.cells[phase]}
+          step={
+            row.version === null
+              ? null
+              : shadeClass(row.cells[phase], largest, shade)
+          }
+        />
+      ))}
+      <td className="tot sep">
+        {formatEuro(row.cost)}
+        {row.missingModels.length > 0 && " *"}
+        <Delta change={row.costChange} />
+      </td>
+      <td className="tot">
+        {formatTime(row.workSeconds)}
+        <Delta change={row.timeChange} />
+      </td>
+    </tr>
   );
 }
 
-export default async function CraftVersionsPage({
-  searchParams,
+/** The table of craft versions and its notes, or the empty line when no known version has finished a ticket. */
+function VersionsTable({
+  read,
+  shade,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  read: ProjectsRead;
+  shade: ShadeBy;
 }) {
-  const shade: ShadeBy = shadeBy((await searchParams).shade);
-  const head = (
-    <div className="panel-head">
-      <h1 id="versions-title">
-        Craft versions{" "}
-        <span className="sub">
-          / average per ticket, all projects · each cell: cost, then craft
-          working time · shade = {shade === "cost" ? "cost" : "craft time"}
-        </span>
-      </h1>
-      <a className="primary" href={RELEASES}>
-        Craft releases
-      </a>
-    </div>
-  );
-  const page = (content: React.ReactNode) => (
-    <>
-      <TopBar
-        current="/versions"
-        tools={<ShadeSwitch path="/versions" current={shade} />}
-      />
-      <main>
-        <section className="panel" aria-labelledby="versions-title">
-          {head}
-          {content}
-        </section>
-      </main>
-    </>
-  );
-
-  let read;
-  try {
-    read = await projectsRead();
-  } catch (error) {
-    if (!(error instanceof ReadError)) throw error;
-    return page(<ReadErrorNotice error={error} />);
-  }
-  const { sessions, unreadable, tickets } = read.value;
-  const { rows, largest } = craftVersions(sessions, tickets);
-  const notices = <SkippedFilesNotice unreadable={unreadable} />;
+  const { rows, largest } = craftVersions(read.sessions, read.tickets);
+  const notices = <SkippedFilesNotice unreadable={read.unreadable} />;
   if (!rows.some((row) => row.version !== null))
-    return page(
+    return (
       <>
         {notices}
         <p className="note">No craft version has finished a ticket yet.</p>
-      </>,
+      </>
     );
-
-  const max = shade === "cost" ? largest.cost : largest.workSeconds;
-  const step = (cell: VersionCell | null) => {
-    const n = shadeStep(
-      cell === null ? null : shade === "cost" ? cell.cost : cell.workSeconds,
-      max,
-    );
-    return n === null ? "" : `c${n}`;
-  };
-  const missing = [...new Set(rows.flatMap((row) => row.missingModels))].sort();
-
-  return page(
+  return (
     <>
       {notices}
       <table className="grid">
@@ -132,48 +122,50 @@ export default async function CraftVersionsPage({
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr
+            <VersionLine
               key={row.version ?? "unknown"}
-              className={row.version === null ? "unknown" : undefined}
-            >
-              <td>
-                {row.version === null ? (
-                  "Unknown version"
-                ) : (
-                  <span className="key">{row.version}</span>
-                )}
-              </td>
-              <td>{row.tickets}</td>
-              {PHASES.map((phase) => (
-                <CellTd
-                  key={phase}
-                  cell={row.cells[phase]}
-                  step={row.version === null ? "" : step(row.cells[phase])}
-                />
-              ))}
-              <td className="tot sep">
-                {formatEuro(row.cost)}
-                {row.missingModels.length > 0 && " *"}
-                <Delta change={row.costChange} />
-              </td>
-              <td className="tot">
-                {row.workSeconds === null
-                  ? "—"
-                  : formatDuration(row.workSeconds)}
-                <Delta change={row.timeChange} />
-              </td>
-            </tr>
+              row={row}
+              largest={largest}
+              shade={shade}
+            />
           ))}
         </tbody>
       </table>
       <p className="note">{NOTE}</p>
-      {missing.length > 0 && (
-        <p className="note">
-          {missing.length === 1
-            ? `* Some cost is missing: ${missing[0]} is not in the price table. Its tokens are left out of the cost.`
-            : `* Some cost is missing: ${missing.join(", ")} are not in the price table. Their tokens are left out of the cost.`}
-        </p>
-      )}
-    </>,
+      <MissingCostNote models={allMissingModels(rows)} />
+    </>
+  );
+}
+
+export default async function CraftVersionsPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
+  const shade = await readShade(searchParams);
+  const read = await projectsRead();
+  return (
+    <PageFrame
+      current="/versions"
+      shade={{ path: "/versions", current: shade }}
+    >
+      <section className="panel" aria-labelledby="versions-title">
+        <PanelHead
+          id="versions-title"
+          title="Craft versions"
+          sub={`/ average per ticket, all projects · each cell: cost, then craft working time · shade = ${SHADE_LABEL[shade]}`}
+          action={
+            <a className="primary" href={RELEASES}>
+              Craft releases
+            </a>
+          }
+        />
+        {read instanceof ReadError ? (
+          <ReadErrorNotice error={read} />
+        ) : (
+          <VersionsTable read={read.value} shade={shade} />
+        )}
+      </section>
+    </PageFrame>
   );
 }

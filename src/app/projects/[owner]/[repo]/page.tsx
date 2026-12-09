@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
-import {
-  ProjectPage,
-  projectMetadata,
-  type SearchParams,
-} from "../../project-page";
+import type { SearchParams } from "@/lib/search-params";
+import { ProjectPage, projectMetadata } from "../../project-page";
 
 export const dynamic = "force-dynamic";
 
