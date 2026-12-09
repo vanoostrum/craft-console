@@ -9,16 +9,16 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { noPageScroll, PLATFORMS } from "../../../../tests/design/checks.ts";
 import { openGalleryPage } from "../../../../tests/design/gallery.ts";
-import { ERROR_MARKER, startErrorApp } from "../../../../e2e/app-server.ts";
+import {
+  ERROR_HEADING,
+  ERROR_MARKER,
+  ERROR_NOTICE,
+  startErrorApp,
+} from "../../../../e2e/app-server.ts";
 
 const [evidence] = process.argv.slice(2);
 const dir = join(evidence, "error");
 mkdirSync(dir, { recursive: true });
-
-const HEADING =
-  "Something went wrong / the Console hit an error it did not expect";
-const NOTICE =
-  /^The page could not load\. Try again\. If the error stays, check the Console's settings and its server log\. Error id: (\S+)\.$/;
 
 const app = await startErrorApp();
 const browser = await chromium.launch();
@@ -43,9 +43,9 @@ try {
     );
     if (title !== "Error · Craft Console")
       failures.push(`${where}: title "${title}"`);
-    if (heading.replace(/\s+/g, " ") !== HEADING)
+    if (heading.replace(/\s+/g, " ") !== ERROR_HEADING)
       failures.push(`${where}: heading "${heading}"`);
-    const id = NOTICE.exec(noticeText)?.[1];
+    const id = ERROR_NOTICE.exec(noticeText)?.[1];
     if (!id) failures.push(`${where}: notice "${noticeText}"`);
     else if (!app.log().includes(`digest: '${id}'`))
       failures.push(`${where}: error id ${id} is not in the server log`);
