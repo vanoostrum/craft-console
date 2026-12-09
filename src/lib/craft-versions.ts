@@ -1,8 +1,8 @@
-import { attributedSegments } from "./attribution";
+import { attributedSegments, type AttributedSegment } from "./attribution";
 import { PHASES, phaseOf, type Phase } from "./cost";
 import type { Ticket } from "./readers";
 import { perPhase, sumOf, type SegmentSum } from "./segment-sums";
-import type { Segment, SessionMetadata } from "./session-metadata";
+import type { SessionMetadata } from "./session-metadata";
 import { largestCell } from "./shade";
 
 type Parts = [number, number, number];
@@ -48,13 +48,15 @@ export type CraftVersions = {
   largest: { cost: number; workSeconds: number };
 };
 
-/** Per version (null: unknown), per phase, per ticket key: the segments. */
-type Work = Map<string | null, Map<Phase, Map<string, Segment[]>>>;
+/** A segment that counts toward a ticket that Linear knows. */
+type Counted = AttributedSegment & { ticket: string };
 
 /** The average per ticket of one phase on one version. */
-function cell(work: Map<string, Segment[]> | undefined): VersionCell | null {
-  if (!work) return null;
-  const all: SegmentSum[] = [...work.values()].map(sumOf);
+function cell(segments: readonly Counted[] | undefined): VersionCell | null {
+  if (!segments) return null;
+  const all: SegmentSum[] = [
+    ...Map.groupBy(segments, (s) => s.ticket).values(),
+  ].map((group) => sumOf(group.map((s) => s.segment)));
   const timed = all.filter((w) => w.timed);
   return {
     cost: all.reduce((sum, w) => sum + w.cost, 0) / all.length,
@@ -82,32 +84,28 @@ function change(
   return { kind: "change", percent, vs: base!.version! };
 }
 
-/** Group the segments of known tickets by version, phase, and ticket, after the brief move. */
+/** The segments of tickets that Linear knows, after the brief move, by version (null: unknown). */
 function workOf(
   sessions: readonly SessionMetadata[],
   tickets: readonly Ticket[],
-): Work {
+): Map<string | null, Counted[]> {
   const known = new Set(tickets.map((t) => t.key));
-  const work: Work = new Map();
-  for (const { segment, ticket } of attributedSegments(sessions, tickets)) {
-    if (ticket === null || !known.has(ticket)) continue;
-    const parts = parseCraftVersion(segment.craft_version);
-    const version = parts && parts.join(".");
-    const phases = work.get(version) ?? new Map();
-    work.set(version, phases);
-    const phase = phaseOf(segment.step);
-    const perTicket = phases.get(phase) ?? new Map<string, Segment[]>();
-    phases.set(phase, perTicket);
-    perTicket.set(ticket, [...(perTicket.get(ticket) ?? []), segment]);
-  }
-  return work;
+  const counted = attributedSegments(sessions, tickets).filter(
+    (s): s is Counted => s.ticket !== null && known.has(s.ticket),
+  );
+  return Map.groupBy(
+    counted,
+    ({ segment }) =>
+      parseCraftVersion(segment.craft_version)?.join(".") ?? null,
+  );
 }
 
 /** The row of one version, with no change lines yet. */
 function versionRow(
   version: string | null,
-  phases: Map<Phase, Map<string, Segment[]>>,
+  segments: readonly Counted[],
 ): VersionRow {
+  const phases = Map.groupBy(segments, (s) => phaseOf(s.segment.step));
   const cells = perPhase((p) => cell(phases.get(p)));
   const values = PHASES.flatMap((p) => (cells[p] ? [cells[p]] : []));
   const times = values.flatMap((c) =>
@@ -115,7 +113,7 @@ function versionRow(
   );
   return {
     version,
-    tickets: new Set([...phases.values()].flatMap((m) => [...m.keys()])).size,
+    tickets: new Set(segments.map((s) => s.ticket)).size,
     cells,
     cost: values.reduce((sum, c) => sum + c.cost, 0),
     workSeconds: times.length > 0 ? times.reduce((a, b) => a + b, 0) : null,

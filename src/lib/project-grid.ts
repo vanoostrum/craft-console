@@ -79,11 +79,9 @@ function ticketSums(
   segments: readonly AttributedSegment[],
   known: ReadonlyMap<string, Ticket>,
 ) {
-  const groups = new Map<string | null, AttributedSegment[]>();
-  for (const s of segments) {
-    const key = s.ticket !== null && known.has(s.ticket) ? s.ticket : null;
-    groups.set(key, [...(groups.get(key) ?? []), s]);
-  }
+  const groups = Map.groupBy(segments, (s) =>
+    s.ticket !== null && known.has(s.ticket) ? s.ticket : null,
+  );
   const perTicket = new Map<string, PhaseSums>();
   let noTicket: PhaseSums | null = null;
   for (const [key, group] of groups) {
@@ -130,16 +128,17 @@ const rowSums = (found: Found, rows: readonly GridRow[]) =>
 function planRows(found: Found, planKey: string, keys: readonly string[]) {
   const head = keys.includes(planKey) ? [ticketRow(found, planKey)] : [];
   const members = keys.filter((key) => key !== planKey).sort(byKey);
-  const milestones = new Map<string, string[]>();
-  const loose: string[] = [];
-  for (const key of members) {
-    const m = found.known.get(key)!.milestone;
-    if (m === null) loose.push(key);
-    else milestones.set(m, [...(milestones.get(m) ?? []), key]);
-  }
+  const byMilestone = Map.groupBy(
+    members,
+    (key) => found.known.get(key)!.milestone,
+  );
+  const milestones = [...byMilestone].filter(
+    (entry): entry is [string, string[]] => entry[0] !== null,
+  );
   const row = (key: string) => ticketRow(found, key);
-  if (milestones.size < 2) return [...head, ...members.map(row)];
-  const groups = [...milestones]
+  if (milestones.length < 2) return [...head, ...members.map(row)];
+  const loose = byMilestone.get(null) ?? [];
+  const groups = milestones
     .map(([label, ks]): GridRow & { kind: "milestone" } => {
       const rows = ks.map(row);
       return { kind: "milestone", label, sums: rowSums(found, rows), rows };
@@ -166,15 +165,13 @@ export function projectGrid(
   const { perTicket, noTicket } = ticketSums(segments, known);
   const found: Found = { known, perTicket };
 
-  const plans = new Map<string, string[]>();
-  const singles: string[] = [];
-  for (const key of perTicket.keys()) {
-    const plan = planOf(known.get(key)!, known);
-    if (plan === null) singles.push(key);
-    else plans.set(plan, [...(plans.get(plan) ?? []), key]);
-  }
+  const byPlan = Map.groupBy(perTicket.keys(), (key) =>
+    planOf(known.get(key)!, known),
+  );
+  const singles = byPlan.get(null) ?? [];
 
-  const rows: GridRow[] = [...plans]
+  const rows: GridRow[] = [...byPlan]
+    .filter((entry): entry is [string, string[]] => entry[0] !== null)
     .map(([key, keys]): GridRow & { kind: "plan" } => {
       const rows = planRows(found, key, keys);
       const label = known.get(key)!.title;

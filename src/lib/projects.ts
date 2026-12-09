@@ -50,17 +50,6 @@ export function ticketKeys(sessions: readonly SessionMetadata[]): string[] {
   return [...new Set(sessions.flatMap((session) => session.tickets))];
 }
 
-/** Each value under its key, in the order of the values. */
-function groupBy<K, V>(
-  values: readonly V[],
-  key: (value: V) => K,
-): Map<K, V[]> {
-  const groups = new Map<K, V[]>();
-  for (const value of values)
-    groups.set(key(value), [...(groups.get(key(value)) ?? []), value]);
-  return groups;
-}
-
 /** The Linear project of most tickets, the first by name on a tie; the repository when none has one; "No repository" outside a repository. */
 function projectName(
   repository: string | null,
@@ -127,8 +116,11 @@ export function projects(
 ): Project[] {
   const tickets = new Map(found.map((ticket) => [ticket.key, ticket]));
   const month = monthOf(now);
-  const segments = groupBy(attributedSegments(sessions, found), (s) => s.repo);
-  const rows = [...groupBy(sessions, (s) => s.repo)].map(
+  const segments = Map.groupBy(
+    attributedSegments(sessions, found),
+    (s) => s.repo,
+  );
+  const rows = [...Map.groupBy(sessions, (s) => s.repo)].map(
     ([repository, group]) =>
       projectRow(
         repository,

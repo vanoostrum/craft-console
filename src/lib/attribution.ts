@@ -43,17 +43,17 @@ export function attributedSegments(
   if (plans.length === 0) return own;
   const parents = new Map(tickets.map((t) => [t.key, t.parent]));
   /** The repository with the most of the matching segments, the first by stored name on a tie; undefined for none. */
-  const mostSegments = (match: (s: AttributedSegment) => boolean) =>
+  const repoOfMost = (match: (s: AttributedSegment) => boolean) =>
     mostCommon(
       own.filter(match).map((s) => s.repo),
       repoSlug,
     );
   const planRepo = (key: string) => {
-    const ofPlanTicket = mostSegments((s) => s.ticket === key);
+    const ofPlanTicket = repoOfMost((s) => s.ticket === key);
     // Not `??`: a plan ticket outside a repository gives null, and keeps it.
     return ofPlanTicket !== undefined
       ? ofPlanTicket
-      : mostSegments((s) => s.ticket !== null && parents.get(s.ticket) === key);
+      : repoOfMost((s) => s.ticket !== null && parents.get(s.ticket) === key);
   };
   return own.map((s) => {
     const brief = s.segment.brief ?? null;
