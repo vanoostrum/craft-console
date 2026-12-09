@@ -88,7 +88,7 @@ type Fn = {
   complexity: number;
 };
 type Tree = {
-  values: Map<string, string>;
+  values: Map<Metric, Map<string, string>>;
   functions: Map<string, Fn[]>;
   gaps: Map<Metric, string>;
 };
@@ -100,7 +100,11 @@ type Hunk = {
 };
 type Change = { path: string; oldPath?: string; hunks: Hunk[] };
 
-const key = (metric: Metric, where: string) => `${metric}\t${where}`;
+// Set the value of `metric` at `where`, which is a file path or a function's `Where`.
+const setValue = (tree: Tree, metric: Metric, where: string, value: string) => {
+  const values = tree.values.get(metric) ?? new Map<string, string>();
+  tree.values.set(metric, values.set(where, value));
+};
 
 const run = (command: string, args: string[], cwd: string) =>
   spawnSync(command, args, {
@@ -282,7 +286,7 @@ const measureComplexity = (root: string, files: string[], tree: Tree) => {
     );
     tree.functions.set(path, functions);
     for (const fn of functions)
-      tree.values.set(key("complexity", fn.where), String(fn.complexity));
+      setValue(tree, "complexity", fn.where, String(fn.complexity));
   }
 };
 
@@ -355,13 +359,9 @@ const measureCrap = (root: string, tree: Tree) => {
   if (!lines) return;
   for (const path of files)
     for (const fn of tree.functions.get(path) ?? [])
-      tree.values.set(
-        key("crap", fn.where),
-        crap(fn, lines.get(path)).toFixed(1),
-      );
+      setValue(tree, "crap", fn.where, crap(fn, lines.get(path)).toFixed(1));
 };
 
-// The number of lines of each of `files` that are in a clone with any file of `all`.
 // The lines of each file that are in a clone of the jscpd report.
 const clonedLines = (root: string, report: z.infer<typeof JscpdOutput>) => {
   const base = realpathSync(root);
@@ -411,10 +411,7 @@ const measureDuplication = (
       return tree.gaps.set("duplication", "jscpd output did not parse");
     const cloned = clonedLines(root, parsed.data);
     for (const path of files)
-      tree.values.set(
-        key("duplication", path),
-        String(cloned.get(path)?.size ?? 0),
-      );
+      setValue(tree, "duplication", path, String(cloned.get(path)?.size ?? 0));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -428,8 +425,10 @@ const measure = (root: string, files: string[], found: Tools): Tree => {
     gaps: new Map(),
   };
   for (const path of files)
-    tree.values.set(
-      key("file length", path),
+    setValue(
+      tree,
+      "file length",
+      path,
       String(lineCount(readFileSync(join(root, path), "utf8"))),
     );
   if (!files.length) return tree;
@@ -561,8 +560,8 @@ function* prRows(changed: Change[], head: Tree, base: Tree) {
         rows.push([metric, fn.where, old]);
     }
     for (const [metric, where, old] of rows) {
-      const value = head.values.get(key(metric, where));
-      const before = old && base.values.get(key(metric, old));
+      const value = head.values.get(metric)?.get(where);
+      const before = old && base.values.get(metric)?.get(old);
       if (value !== undefined)
         yield `| ${metric} | ${where} | ${before ?? NEW} | ${value} |`;
     }
@@ -571,15 +570,14 @@ function* prRows(changed: Change[], head: Tree, base: Tree) {
 
 function* codebaseRows(files: string[], head: Tree) {
   for (const path of files) {
-    const rows = fileMetrics(path).map((metric) => key(metric, path));
+    const rows = fileMetrics(path).map((metric) => [metric, path] as const);
     for (const fn of head.functions.get(path) ?? [])
       rows.push(
-        ...functionMetrics(path).map((metric) => key(metric, fn.where)),
+        ...functionMetrics(path).map((metric) => [metric, fn.where] as const),
       );
-    for (const row of rows) {
-      const value = head.values.get(row);
-      if (value !== undefined)
-        yield `| ${row.replace("\t", " | ")} | ${value} |`;
+    for (const [metric, where] of rows) {
+      const value = head.values.get(metric)?.get(where);
+      if (value !== undefined) yield `| ${metric} | ${where} | ${value} |`;
     }
   }
 }
@@ -608,9 +606,7 @@ const runGaps = (metric: Metric, trees: Record<string, Tree>) => {
 };
 
 const dropMetric = (metric: Metric, trees: Record<string, Tree>) => {
-  for (const tree of Object.values(trees))
-    for (const row of tree.values.keys())
-      if (row.startsWith(`${metric}\t`)) tree.values.delete(row);
+  for (const tree of Object.values(trees)) tree.values.delete(metric);
 };
 
 // One `Not measured:` line per metric that a missing tool or a failed run leaves out. A metric that
