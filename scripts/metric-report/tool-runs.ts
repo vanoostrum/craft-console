@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { z } from "zod";
+import { parseJson } from "../../src/lib/parse-json.ts";
 import { EslintOutput, type Fn, functionsOf } from "./function-heads.ts";
 
 export const METRICS = [
@@ -79,21 +80,14 @@ export const git = (cwd: string, ...args: string[]) => {
   return result.stdout;
 };
 
-const json = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
-
 const bin = (root: string, tool: string) =>
   join(root, "node_modules", ".bin", tool);
 
 const versionOf = (root: string, pkg: string) => {
   const file = join(root, "node_modules", pkg, "package.json");
   if (!existsSync(file)) return undefined;
-  return PackageJson.safeParse(json(readFileSync(file, "utf8"))).data?.version;
+  return PackageJson.safeParse(parseJson(readFileSync(file, "utf8"))).data
+    ?.version;
 };
 
 export const tools = (root: string): Tools => ({
@@ -124,7 +118,7 @@ const measureComplexity = (root: string, files: string[], tree: Tree) => {
     [...args, "--no-warn-ignored", ...files],
     root,
   );
-  const parsed = EslintOutput.safeParse(json(result.stdout));
+  const parsed = EslintOutput.safeParse(parseJson(result.stdout));
   if (!parsed.success) {
     const reason =
       result.status === 2 ? "eslint failed" : "eslint output did not parse";
@@ -168,7 +162,7 @@ const coveredLines = (root: string, files: string[], tree: Tree) => {
     }
     const report = join(dir, "coverage-final.json");
     const parsed = CoverageOutput.safeParse(
-      existsSync(report) ? json(readFileSync(report, "utf8")) : undefined,
+      existsSync(report) ? parseJson(readFileSync(report, "utf8")) : undefined,
     );
     if (!parsed.success) {
       tree.gaps.set("crap", "vitest output did not parse");
@@ -259,7 +253,7 @@ const measureDuplication = (
     const report = join(dir, "jscpd-report.json");
     const parsed = JscpdOutput.safeParse(
       existsSync(report)
-        ? json(readFileSync(report, "utf8"))
+        ? parseJson(readFileSync(report, "utf8"))
         : { duplicates: [] },
     );
     if (!parsed.success)

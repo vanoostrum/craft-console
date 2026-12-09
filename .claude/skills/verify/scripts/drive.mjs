@@ -1,11 +1,12 @@
 // Open each page of the running app, check the Projects numbers against the
 // fixture totals, check the order of the Craft versions rows, and save screenshots of the app and of the gallery page.
-// Usage: CONSOLE_NOW=<ISO time> node drive.mjs <base url> <evidence dir>
+// Usage: CONSOLE_NOW=<ISO time> node --conditions=react-server drive.mjs <base url> <evidence dir>
 // CONSOLE_NOW is the time that `console-verify launch` gave the app.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
-// Node 22.18+ loads the .ts files with its built-in type stripping. The price
+// Node 22.18+ loads the .ts files with its built-in type stripping, and
+// --conditions=react-server lets console-data.ts load server-only. The price
 // table and the default plan price are data, not app logic.
 import { EUR_PER_USD, PRICES } from "../../../../src/lib/prices.ts";
 import { DEFAULT_MAX_PLAN_EUR } from "../../../../src/lib/console-data.ts";

@@ -279,6 +279,40 @@ test("a failed bucket read shows the error and no numbers, and is not kept", asy
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
 });
 
+test("a listing page that is not JSON, such as a proxy error page, shows unexpected answer and no numbers", async ({
+  page,
+  stub,
+  start,
+}) => {
+  stub.answer({
+    ...DEFAULT,
+    listBody: "<html><body>Proxy error</body></html>",
+  });
+  const { url } = await start();
+  await page.goto(url);
+  await expect(page.locator("main").getByRole("alert")).toHaveText(
+    `Could not read the transcript bucket: unexpected answer. ${NO_NUMBERS}`,
+  );
+  await expect(page.locator("table")).toHaveCount(0);
+});
+
+test("a Linear answer that fails its schema shows unexpected answer and no numbers", async ({
+  page,
+  stub,
+  start,
+}) => {
+  stub.answer({
+    ...DEFAULT,
+    linearBody: JSON.stringify({ data: [], errors: "none" }),
+  });
+  const { url } = await start();
+  await page.goto(url);
+  await expect(page.locator("main").getByRole("alert")).toHaveText(
+    `Could not read Linear: unexpected answer. ${NO_NUMBERS}`,
+  );
+  await expect(page.locator("table")).toHaveCount(0);
+});
+
 test("a session file that cannot be fetched fails the bucket read", async ({
   page,
   stub,

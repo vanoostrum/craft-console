@@ -69,7 +69,7 @@ export default async function ProjectsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const shade = shadeBy((await searchParams).shade);
-  const settings = consoleSettings(process.env);
+  const settings = consoleSettings();
   const label = SHADE_LABEL[shade];
   const heading = (
     <h1 id="projects-title">

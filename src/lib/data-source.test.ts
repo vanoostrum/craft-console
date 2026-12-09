@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { consoleNow, parseDataSource, parseMaxPlanEur } from "./console-data";
+import {
+  consoleNow,
+  consoleSettings,
+  parseDataSource,
+  parseMaxPlanEur,
+} from "./console-data";
 import { selectReaders } from "./data-source";
 
 describe("parseDataSource", () => {
@@ -26,7 +31,7 @@ describe("selectReaders", () => {
   it.each([undefined, "", "fixtures"])(
     "gives the fixture readers for %j",
     async (value) => {
-      const readers = selectReaders(value);
+      const readers = selectReaders(consoleSettings({ CONSOLE_DATA: value }));
       const { sessions, unreadable } = await readers.sessions.sessions();
       expect(sessions.length).toBeGreaterThan(0);
       expect(unreadable).toEqual([]);
@@ -38,7 +43,9 @@ describe("selectReaders", () => {
   );
 
   it("throws the same message as the parsing for a wrong value", () => {
-    expect(() => selectReaders("fixture")).toThrow(
+    expect(() =>
+      selectReaders(consoleSettings({ CONSOLE_DATA: "fixture" })),
+    ).toThrow(
       'CONSOLE_DATA="fixture" is not a data source. Use fixtures or live.',
     );
   });

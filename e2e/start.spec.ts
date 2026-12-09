@@ -52,3 +52,12 @@ test("pnpm start with a wrong CONSOLE_NOW exits and names the value", () => {
     'CONSOLE_NOW="tomorrow" is not an ISO time, such as 2026-11-22T12:00:00Z.',
   );
 });
+
+test("pnpm start with a CONSOLE_GCS_URL that is not a URL exits and names the variable", () => {
+  const result = start("fixtures", { CONSOLE_GCS_URL: "x" });
+  expect(result.status).not.toBe(0);
+  expect(result.status).not.toBeNull();
+  expect(result.stdout + result.stderr).toContain(
+    'CONSOLE_GCS_URL="x" is not a URL.',
+  );
+});

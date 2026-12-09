@@ -1,4 +1,6 @@
-// No imports here: `scripts/start.ts` loads this file with Node's type stripping.
+// Server only: the settings hold secrets. scripts/start.ts and the verify skill's drive.mjs load this file in plain Node, so they run Node with --conditions=react-server, where server-only is an empty module. Import only packages that load in plain Node, and relative paths that end in .ts.
+import "server-only";
+import { z } from "zod";
 
 export type DataSource = "fixtures" | "live";
 
@@ -54,16 +56,55 @@ export function consoleNow(
   return now;
 }
 
-/** The settings of `process.env` that the pages read. Throws on the first wrong value. */
-export function consoleSettings(env: Record<string, string | undefined>): {
+/** A setting with a value. An empty value counts as not set. */
+const valueOf = (value: string | undefined) => (value ? value : undefined);
+
+/** Read a base URL setting, such as `CONSOLE_GCS_URL`. Unset or empty means `fallback`. Anything that is not a URL throws. */
+function parseUrl(
+  name: string,
+  value: string | undefined,
+  fallback: string,
+): string {
+  const url = valueOf(value) ?? fallback;
+  if (!z.url().safeParse(url).success)
+    throw new Error(`${name}="${url}" is not a URL.`);
+  return url;
+}
+
+export type ConsoleSettings = {
   source: DataSource;
   maxPlanEur: number;
   now: Date;
-} {
+  gcsUrl: string;
+  linearUrl: string;
+  linearApiKey: string | undefined;
+  gcsCredentialsJson: string | undefined;
+  googleApplicationCredentials: string | undefined;
+  home: string | undefined;
+};
+
+/** Every setting of the environment, parsed. Each request calls it, so now stays current. Throws on the first wrong value, with a message that names the variable. */
+export function consoleSettings(
+  env: Record<string, string | undefined> = process.env,
+): ConsoleSettings {
   const source = parseDataSource(env.CONSOLE_DATA);
   return {
     source,
     maxPlanEur: parseMaxPlanEur(env.CONSOLE_MAX_PLAN_EUR),
     now: consoleNow(source, env.CONSOLE_NOW),
+    gcsUrl: parseUrl(
+      "CONSOLE_GCS_URL",
+      env.CONSOLE_GCS_URL,
+      "https://storage.googleapis.com",
+    ),
+    linearUrl: parseUrl(
+      "CONSOLE_LINEAR_URL",
+      env.CONSOLE_LINEAR_URL,
+      "https://api.linear.app",
+    ),
+    linearApiKey: valueOf(env.LINEAR_API_KEY),
+    gcsCredentialsJson: valueOf(env.GCS_CREDENTIALS_JSON),
+    googleApplicationCredentials: valueOf(env.GOOGLE_APPLICATION_CREDENTIALS),
+    home: valueOf(env.HOME),
   };
 }
