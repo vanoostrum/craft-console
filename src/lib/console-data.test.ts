@@ -23,6 +23,7 @@ describe("consoleSettings", () => {
   });
 
   it("counts an empty value as not set, for every setting", () => {
+    // now is the real clock in both, so it is only checked to be a date.
     expect(
       consoleSettings({
         CONSOLE_DATA: "",
@@ -35,7 +36,7 @@ describe("consoleSettings", () => {
         GOOGLE_APPLICATION_CREDENTIALS: "",
         HOME: "",
       }),
-    ).toEqual(consoleSettings({}));
+    ).toEqual({ ...consoleSettings({}), now: expect.any(Date) });
   });
 
   it("reads each setting that has a value", () => {
