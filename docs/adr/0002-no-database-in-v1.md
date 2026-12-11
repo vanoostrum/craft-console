@@ -5,3 +5,5 @@ v1 reads the transcript bucket and Linear on each request, and caches the result
 ## Consequences
 
 A copy of the data, such as Vercel Blob or a Postgres database, is a later ticket. It is needed only if reading on request gets too slow as the sessions grow.
+
+Release metrics never change after their release, so the app keeps each release metrics file that parses for as long as the server runs, and lists the folder again every 5 minutes to find new releases. This is a cache in memory, not a copy of the data.

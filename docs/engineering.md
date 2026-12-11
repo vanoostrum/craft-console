@@ -4,7 +4,7 @@ Craft Console's project rules. The project rules win over the `nextjs` profile a
 
 ## Data
 
-- **Register each fixture.** A new session fixture in `src/fixtures/sessions/` is imported in `src/fixtures/index.ts`, or no reader sees it. Source: `src/fixtures/index.ts`.
+- **Register each fixture.** A new session fixture in `src/fixtures/sessions/`, or release metrics fixture in `src/fixtures/releases/`, is imported in `src/fixtures/index.ts`, or no reader sees it. Source: `src/fixtures/index.ts`.
 
 ## Tests and checks
 
