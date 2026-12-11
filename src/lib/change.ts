@@ -24,6 +24,6 @@ export function change(value: number | null, older: readonly Older[]): Change {
 export function changeText(change: NonNullable<Change>): string {
   if (change.kind === "first") return "first version";
   const { percent, vs } = change;
-  if (percent === 0) return `0% vs ${vs}`;
-  return percent < 0 ? `▼ ${-percent}% vs ${vs}` : `▲ ${percent}% vs ${vs}`;
+  const arrow = ["▼ ", "", "▲ "][Math.sign(percent) + 1];
+  return `${arrow}${Math.abs(percent)}% vs ${vs}`;
 }
