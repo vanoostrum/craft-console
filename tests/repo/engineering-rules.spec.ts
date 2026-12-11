@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 import { repoText, ROOT, section } from "./repo-text";
 
 const RULE_SECTIONS: Record<string, string[]> = {
-  Data: ["Register each fixture."],
+  Data: ["Register each fixture.", "One version order."],
   "Tests and checks": [
     "No real calls in tests.",
     "A fixed clock for fixtures.",
