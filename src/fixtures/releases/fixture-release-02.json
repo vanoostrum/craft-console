@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "version": "2.2.0",
+  "commit": "0202020202020202020202020202020202020202",
+  "released_at": "2026-11-06T12:00:00Z",
+  "total": {
+    "files": 35,
+    "lines": 3310,
+    "words": 23880
+  },
+  "categories": {
+    "lock": {
+      "files": 1,
+      "lines": 66,
+      "words": 331
+    },
+    "python_tests": {
+      "files": 7,
+      "lines": 980,
+      "words": 2940
+    },
+    "python": {
+      "files": 3,
+      "lines": 520,
+      "words": 1560
+    },
+    "bash": {
+      "files": 0,
+      "lines": 0,
+      "words": 0
+    },
+    "skill_text": {
+      "files": 12,
+      "lines": 914,
+      "words": 12800
+    },
+    "evals": {
+      "files": 2,
+      "lines": 45,
+      "words": 230
+    },
+    "docs": {
+      "files": 4,
+      "lines": 64,
+      "words": 900
+    },
+    "config": {
+      "files": 4,
+      "lines": 63,
+      "words": 126
+    },
+    "other": {
+      "files": 2,
+      "lines": 658,
+      "words": 4993
+    }
+  },
+  "skills": {
+    "build": {
+      "files": 1,
+      "lines": 89,
+      "words": 1250
+    },
+    "launch": {
+      "files": 1,
+      "lines": 71,
+      "words": 500
+    },
+    "merge": {
+      "files": 1,
+      "lines": 59,
+      "words": 820
+    },
+    "next": {
+      "files": 1,
+      "lines": 136,
+      "words": 1910
+    },
+    "plan": {
+      "files": 1,
+      "lines": 100,
+      "words": 1400
+    },
+    "review": {
+      "files": 2,
+      "lines": 74,
+      "words": 1030
+    },
+    "rules": {
+      "files": 3,
+      "lines": 300,
+      "words": 4200
+    },
+    "spec": {
+      "files": 2,
+      "lines": 121,
+      "words": 1690
+    }
+  },
+  "tests": 81,
+  "tests_error": null
+}

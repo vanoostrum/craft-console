@@ -10,18 +10,30 @@ import {
   readError,
   type ReadSource,
 } from "./read-error";
-import { Ticket, type Readers, type SessionRead } from "./readers";
+import {
+  Ticket,
+  type Readers,
+  type ReleaseRead,
+  type SessionRead,
+} from "./readers";
+import { parseReleaseMetrics, type ReleaseMetrics } from "./release-metrics";
 import { SessionMetadata } from "./session-metadata";
 
 export const BUCKET = "craft-transcripts";
 const METADATA = /\/sessions\/[^/]+\/metadata\.json$/;
+/** The folder of craft's release metrics in the bucket. */
+const RELEASES = "vanoostrum/craft/releases/";
+const RELEASE = /^vanoostrum\/craft\/releases\/v\d+\.\d+\.\d+\/metrics\.json$/;
 const FETCHES_AT_ONCE = 10;
 const LINEAR_CHUNK = 50;
 
 /** The live readers: the transcript bucket and Linear, at the base URLs of the settings. */
 export function liveReaders(settings: ConsoleSettings): Readers {
+  const objects = `${settings.gcsUrl}/storage/v1/b/${BUCKET}/o`;
+  const auth = gcsAuth(settings);
   return {
-    sessions: bucketReader(settings.gcsUrl, gcsAuth(settings)),
+    sessions: bucketReader(objects, auth),
+    releases: releaseReader(objects, auth),
     tickets: linearReader(settings.linearUrl, settings.linearApiKey),
   };
 }
@@ -52,52 +64,85 @@ const ListingPage = z.object({
   nextPageToken: z.string().optional(),
 });
 
+/** The names of the objects under `prefix` that match `pattern`, over every page of the listing. */
+async function listNames(
+  objects: string,
+  headers: Record<string, string>,
+  prefix: string,
+  pattern: RegExp,
+): Promise<string[]> {
+  const names: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const query = new URLSearchParams({ fields: "items(name),nextPageToken" });
+    if (prefix) query.set("prefix", prefix);
+    if (pageToken) query.set("pageToken", pageToken);
+    const page = await answerOf(
+      "bucket",
+      await getOk(`${objects}?${query}`, headers),
+      ListingPage,
+    );
+    for (const item of page.items ?? [])
+      if (pattern.test(item.name)) names.push(item.name);
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  return names;
+}
+
+/**
+ * Fetch the body of each name, `FETCHES_AT_ONCE` at a time, and hand it to
+ * `take` with its index. A failed fetch does not stop the others: once all
+ * are done, the first failure is thrown.
+ */
+async function fetchEach(
+  objects: string,
+  headers: Record<string, string>,
+  names: readonly string[],
+  take: (body: string, index: number) => void,
+): Promise<void> {
+  const failures: unknown[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < names.length) {
+      const index = next++;
+      const url = `${objects}/${encodeURIComponent(names[index])}?alt=media`;
+      try {
+        take(await (await getOk(url, headers)).text(), index);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(FETCHES_AT_ONCE, names.length) }, worker),
+  );
+  if (failures.length > 0) throw failures[0];
+}
+
+/** A bucket read: the ReadError of a credential, a fetch, or an answer. Every other error is thrown again. */
+async function bucketRead<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof CredentialError)
+      throw new ReadError("bucket", error.message);
+    throw readError("bucket", error);
+  }
+}
+
 function bucketReader(
-  base: string,
+  objects: string,
   auth: () => Promise<Record<string, string>>,
 ): Readers["sessions"] {
-  const objects = `${base}/storage/v1/b/${BUCKET}/o`;
-
-  async function list(headers: Record<string, string>): Promise<string[]> {
-    const names: string[] = [];
-    let pageToken: string | undefined;
-    do {
-      const query = new URLSearchParams({
-        fields: "items(name),nextPageToken",
-      });
-      if (pageToken) query.set("pageToken", pageToken);
-      const page = await answerOf(
-        "bucket",
-        await getOk(`${objects}?${query}`, headers),
-        ListingPage,
-      );
-      for (const item of page.items ?? [])
-        if (METADATA.test(item.name)) names.push(item.name);
-      pageToken = page.nextPageToken;
-    } while (pageToken);
-    return names;
-  }
-
   return {
-    async sessions() {
-      try {
+    sessions: () =>
+      bucketRead(async () => {
         const headers = await auth();
-        const names = await list(headers);
+        const names = await listNames(objects, headers, "", METADATA);
         const bodies = new Array<string>(names.length);
-        let next = 0;
-        const worker = async () => {
-          while (next < names.length) {
-            const index = next++;
-            const url = `${objects}/${encodeURIComponent(names[index])}?alt=media`;
-            bodies[index] = await (await getOk(url, headers)).text();
-          }
-        };
-        await Promise.all(
-          Array.from(
-            { length: Math.min(FETCHES_AT_ONCE, names.length) },
-            worker,
-          ),
-        );
+        await fetchEach(objects, headers, names, (body, index) => {
+          bodies[index] = body;
+        });
         const read: SessionRead = { sessions: [], unreadable: [] };
         names.forEach((name, index) => {
           const session = parseSession(bodies[index]);
@@ -105,18 +150,46 @@ function bucketReader(
           else read.unreadable.push(name);
         });
         return read;
-      } catch (error) {
-        if (error instanceof CredentialError)
-          throw new ReadError("bucket", error.message);
-        throw readError("bucket", error);
-      }
-    },
+      }),
   };
 }
 
 function parseSession(body: string): SessionMetadata | undefined {
   const parsed = SessionMetadata.safeParse(parseJson(body));
   return parsed.success ? parsed.data : undefined;
+}
+
+/**
+ * Each release metrics file that parsed, by its object URL, for the life of
+ * the server: a release never changes its metrics (ADR 0002). A file that
+ * does not parse, and a failed fetch, are not kept.
+ */
+const keptReleases = new Map<string, ReleaseMetrics>();
+
+function releaseReader(
+  objects: string,
+  auth: () => Promise<Record<string, string>>,
+): Readers["releases"] {
+  const urlOf = (name: string) => `${objects}/${name}`;
+  return {
+    releases: () =>
+      bucketRead(async () => {
+        const headers = await auth();
+        const names = await listNames(objects, headers, RELEASES, RELEASE);
+        const unreadable = new Set<string>();
+        const missing = names.filter((name) => !keptReleases.has(urlOf(name)));
+        await fetchEach(objects, headers, missing, (body, index) => {
+          const release = parseReleaseMetrics(body);
+          if (release) keptReleases.set(urlOf(missing[index]), release);
+          else unreadable.add(missing[index]);
+        });
+        const read: ReleaseRead = { releases: [], unreadable: [] };
+        for (const name of names)
+          if (unreadable.has(name)) read.unreadable.push(name);
+          else read.releases.push(keptReleases.get(urlOf(name))!);
+        return read;
+      }),
+  };
 }
 
 const ISSUE_FIELDS =
