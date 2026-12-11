@@ -114,6 +114,18 @@ test("text under [hidden] is not checked", async ({ page }) => {
 
 const ACCENT = ":root { --accent: #7fb0ff; } .primary { background: var(--accent); color: #0f1115; padding: 6px 12px; }";
 
+test("the options of a closed dropdown are not checked, and a hidden element beside them still fails", async ({ page }) => {
+  await synthetic(
+    page,
+    1280,
+    ".none { display: inline-block; width: 0; height: 0; overflow: hidden; }",
+    `<label>Skill <select><option>rules</option><option>spec</option></select></label><span class="none">Hidden</span>`,
+  );
+  expect(await visibility(page, "synthetic dropdown")).toEqual([
+    'synthetic dropdown at 1280px: span.none "Hidden": box 0×0',
+  ]);
+});
+
 test("two primary actions fail", async ({ page }) => {
   await synthetic(page, 1280, ACCENT, `<a class="primary" href="#">One</a> <a class="primary" href="#">Two</a>`);
   expect(await onePrimary(page, "synthetic two")).toEqual([

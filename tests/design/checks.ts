@@ -155,18 +155,19 @@ export async function noPageScroll(page: Page, where: string): Promise<string[]>
  * Every element with text, and every link and button, is visible: a box
  * larger than 0×0, not `visibility: hidden`, not opacity 0, and not cut by an
  * ancestor with `overflow: hidden` or `clip`. Elements under a `hidden`
- * attribute are not checked.
+ * attribute are not checked, and neither are the options of a dropdown: a
+ * closed dropdown gives them no box in any browser.
  */
 export async function visibility(page: Page, where: string): Promise<string[]> {
   const width = page.viewportSize()!.width;
   const kit = await page.evaluateHandle(inPageKit);
   const found = await page.evaluate((kit) => {
-    const NOT_SHOWN = ["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT"];
+    const NOT_SHOWN = ["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT", "OPTION"];
     const hasText = (el: Element) =>
       [...el.childNodes].some(
         (n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== "",
       );
-    /** Which elements are checked: links, buttons, and text, not under `[hidden]`. */
+    /** Which elements are checked: links, buttons, and text, not under `[hidden]` and not a dropdown option. */
     const isChecked = (el: Element) =>
       !NOT_SHOWN.includes(el.tagName) &&
       (el.matches("a, button") || hasText(el)) &&
