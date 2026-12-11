@@ -18,3 +18,13 @@ export type ShadeBy = z.infer<typeof Shade>;
 export async function readShade(searchParams: SearchParams): Promise<ShadeBy> {
   return Shade.parse((await searchParams).shade);
 }
+
+/** `?skill=`: its value; undefined for none or a repeated parameter. */
+const Skill = z.string().optional().catch(undefined);
+
+/** Read `?skill=` of a page. */
+export async function readSkill(
+  searchParams: SearchParams,
+): Promise<string | undefined> {
+  return Skill.parse((await searchParams).skill);
+}

@@ -1,13 +1,7 @@
-import { expect, test as base, type Page } from "@playwright/test";
-import { freePort, type App } from "./app-server";
-import {
-  LiveStub,
-  scenario,
-  session,
-  startLiveApp,
-  ticket,
-  withUnreadable,
-} from "./live-stub";
+import { expect, type Page } from "@playwright/test";
+import { freePort } from "./app-server";
+import { scenario, session, ticket, withFiles } from "./live-stub";
+import { liveTest } from "./live-test";
 import { expectNoReadAt } from "./page-frame";
 
 // The Projects page on CONSOLE_DATA=live, against a local stub of the bucket
@@ -47,28 +41,7 @@ const DEFAULT_ROWS = [
   ["No repository", "1", "0"],
 ];
 
-const test = base.extend<{
-  /** A stub that answers from DEFAULT until the test calls `stub.answer()`. */
-  stub: LiveStub;
-  /** Start the app against the stub. The fixture stops every app it started. */
-  start: (env?: Record<string, string>) => Promise<App>;
-}>({
-  stub: async ({}, provide) => {
-    const stub = new LiveStub(DEFAULT);
-    await stub.start();
-    await provide(stub);
-    await stub.stop();
-  },
-  start: async ({ stub }, provide) => {
-    const apps: App[] = [];
-    await provide(async (env = {}) => {
-      const app = await startLiveApp(stub, env);
-      apps.push(app);
-      return app;
-    });
-    for (const app of apps) app.stop();
-  },
-});
+const test = liveTest(DEFAULT);
 
 /**
  * Each overview row as [repository or "No repository", sessions, tickets]. The
@@ -377,7 +350,7 @@ test("session files that do not parse are not counted, and a notice lists them",
     "vanoostrum/beta/sessions/bad-shape/metadata.json",
   ];
   stub.answer(
-    withUnreadable(DEFAULT, {
+    withFiles(DEFAULT, {
       [bad[0]]: '{"repo": "vanoostrum/alpha",',
       [bad[1]]: JSON.stringify({ repo: "vanoostrum/beta", tickets: "BET-9" }),
     }),
@@ -398,7 +371,7 @@ test("one session file that does not parse gets the singular notice", async ({
   start,
 }) => {
   const bad = "vanoostrum/alpha/sessions/bad-json/metadata.json";
-  stub.answer(withUnreadable(DEFAULT, { [bad]: "not json" }));
+  stub.answer(withFiles(DEFAULT, { [bad]: "not json" }));
   const { url } = await start();
   await page.goto(url);
   await expect(page.locator("main").getByRole("status")).toContainText(
@@ -616,7 +589,7 @@ test.describe("project page", () => {
     start,
   }) => {
     const bad = "vanoostrum/alpha/sessions/bad-json/metadata.json";
-    stub.answer(withUnreadable(DEFAULT, { [bad]: "not json" }));
+    stub.answer(withFiles(DEFAULT, { [bad]: "not json" }));
     const { url } = await start();
     await page.goto(`${url}/projects/no-repo`);
     await expectNoReadAt(page);
@@ -643,6 +616,11 @@ test.describe("Craft versions page", () => {
   }
 
   const EMPTY = "No craft version has finished a ticket yet.";
+  const NO_TABLE_NUMBERS =
+    "The table shows no numbers until the transcript bucket and Linear can both be read.";
+  /** The cost table's panel: the Craft size panel under it has notes of its own. */
+  const versions = (page: Page) =>
+    page.getByRole("region", { name: /^Craft versions/ });
 
   test("stub sessions with no segments show the empty line, with no grid and no note", async ({
     page,
@@ -651,7 +629,7 @@ test.describe("Craft versions page", () => {
     const { url } = await start();
     await page.goto(`${url}/versions`);
     await expectHead(page);
-    await expect(page.locator("p.note")).toHaveText([EMPTY]);
+    await expect(versions(page).locator("p.note")).toHaveText([EMPTY]);
     await expect(page.locator("table")).toHaveCount(0);
     await expect(page.locator("main").getByRole("status")).toHaveCount(0);
     await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
@@ -667,7 +645,7 @@ test.describe("Craft versions page", () => {
       "vanoostrum/beta/sessions/bad-shape/metadata.json",
     ];
     stub.answer(
-      withUnreadable(DEFAULT, {
+      withFiles(DEFAULT, {
         [bad[0]]: "not json",
         [bad[1]]: JSON.stringify({ repo: "vanoostrum/beta" }),
       }),
@@ -680,7 +658,9 @@ test.describe("Craft versions page", () => {
       "2 session files could not be read and are not counted:",
     );
     await expect(notice.locator("li")).toHaveText(bad);
-    await expect(page.locator("[role=status] + p.note")).toHaveText(EMPTY);
+    await expect(versions(page).locator("[role=status] + p.note")).toHaveText(
+      EMPTY,
+    );
   });
 
   test("a failed bucket read shows the error under the panel head, with no grid and no note, and is not kept", async ({
@@ -692,16 +672,18 @@ test.describe("Craft versions page", () => {
     const { url } = await start();
     await page.goto(`${url}/versions`);
     await expectHead(page);
-    await expect(page.locator(".panel-head + [role=alert]")).toHaveText(
-      `Could not read the transcript bucket: 403 Forbidden. ${NO_NUMBERS}`,
+    await expect(
+      versions(page).locator(".panel-head + [role=alert]"),
+    ).toHaveText(
+      `Could not read the transcript bucket: 403 Forbidden. ${NO_TABLE_NUMBERS}`,
     );
     await expect(page.locator("table")).toHaveCount(0);
-    await expect(page.locator("p.note")).toHaveCount(0);
+    await expect(versions(page).locator("p.note")).toHaveCount(0);
 
     stub.answer(DEFAULT);
     await page.reload();
-    await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
-    await expect(page.locator("p.note")).toHaveText([EMPTY]);
+    await expect(versions(page).getByRole("alert")).toHaveCount(0);
+    await expect(versions(page).locator("p.note")).toHaveText([EMPTY]);
   });
 
   test("a failed Linear read shows the error, and the next request reads again", async ({
@@ -713,17 +695,19 @@ test.describe("Craft versions page", () => {
     const { url } = await start();
     await page.goto(`${url}/versions`);
     await expectHead(page);
-    await expect(page.locator(".panel-head + [role=alert]")).toHaveText(
-      `Could not read Linear: 500 Internal Server Error. ${NO_NUMBERS}`,
+    await expect(
+      versions(page).locator(".panel-head + [role=alert]"),
+    ).toHaveText(
+      `Could not read Linear: 500 Internal Server Error. ${NO_TABLE_NUMBERS}`,
     );
     await expect(page.locator("table")).toHaveCount(0);
-    await expect(page.locator("p.note")).toHaveCount(0);
+    await expect(versions(page).locator("p.note")).toHaveCount(0);
 
     const linearReads = stub.reads("linear").length;
     stub.answer(DEFAULT);
     await page.reload();
-    await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
-    await expect(page.locator("p.note")).toHaveText([EMPTY]);
+    await expect(versions(page).getByRole("alert")).toHaveCount(0);
+    await expect(versions(page).locator("p.note")).toHaveText([EMPTY]);
     expect(stub.reads("linear").length).toBeGreaterThan(linearReads);
   });
 });

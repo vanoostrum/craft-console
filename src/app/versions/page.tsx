@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import { allMissingModels, PHASES } from "@/lib/cost";
+import { changeText, type Change } from "@/lib/change";
+import { craftVersions, type VersionRow } from "@/lib/craft-versions";
 import {
-  craftVersions,
-  type Change,
-  type VersionRow,
-} from "@/lib/craft-versions";
-import { projectsRead, type ProjectsRead } from "@/lib/data-source";
+  projectsRead,
+  releasesRead,
+  type ProjectsRead,
+} from "@/lib/data-source";
 import { formatEuro, formatTime } from "@/lib/format";
 import { ReadError } from "@/lib/read-error";
 import {
   readShade,
+  readSkill,
   type SearchParams,
   type ShadeBy,
 } from "@/lib/search-params";
@@ -18,6 +20,7 @@ import { MissingCostNote } from "../missing-cost-note";
 import { PageFrame, PanelHead } from "../page-frame";
 import { PhaseCell } from "../phase-cell";
 import { ReadErrorNotice, SkippedFilesNotice } from "../read-notices";
+import { CraftSizePanel } from "./craft-size-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -28,21 +31,12 @@ const RELEASES = "https://github.com/vanoostrum/craft/releases";
 const NOTE =
   'A phase counts toward the craft version that ran it. A cell is the average over the tickets that had that phase on that version, and "cost a ticket" is the sum of the cells. Work that names no ticket is left out. Craft time averages only over the tickets with time data. Sessions without a known craft version are under "Unknown version" and are not compared.';
 
+/** A change line of the table: green when the total went down, red when it went up. */
 function Delta({ change }: { change: Change }) {
   if (change === null) return null;
-  if (change.kind === "first")
-    return <span className="delta">first version</span>;
-  const { percent, vs } = change;
-  if (percent === 0) return <span className="delta">0% vs {vs}</span>;
-  return percent < 0 ? (
-    <span className="delta down">
-      ▼ {-percent}% vs {vs}
-    </span>
-  ) : (
-    <span className="delta up">
-      ▲ {percent}% vs {vs}
-    </span>
-  );
+  const percent = change.kind === "change" ? change.percent : 0;
+  const tone = percent < 0 ? " down" : percent > 0 ? " up" : "";
+  return <span className={`delta${tone}`}>{changeText(change)}</span>;
 }
 
 function VersionLine({
@@ -142,8 +136,12 @@ export default async function CraftVersionsPage({
 }: {
   searchParams: SearchParams;
 }) {
-  const shade = await readShade(searchParams);
-  const read = await projectsRead();
+  const [shade, skill, read, sizeRead] = await Promise.all([
+    readShade(searchParams),
+    readSkill(searchParams),
+    projectsRead(),
+    releasesRead(),
+  ]);
   return (
     <PageFrame
       current="/versions"
@@ -161,11 +159,16 @@ export default async function CraftVersionsPage({
           }
         />
         {read instanceof ReadError ? (
-          <ReadErrorNotice error={read} />
+          <ReadErrorNotice error={read} numbers="table" />
         ) : (
           <VersionsTable read={read.value} shade={shade} />
         )}
       </section>
+      <CraftSizePanel
+        read={sizeRead instanceof ReadError ? sizeRead : sizeRead.value}
+        skill={skill}
+        shade={shade}
+      />
     </PageFrame>
   );
 }

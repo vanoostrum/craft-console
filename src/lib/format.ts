@@ -39,3 +39,15 @@ export function formatCost(eur: number | null): string {
 export function formatShare(share: number | null): string {
   return share === null ? "—" : `≈ €${Math.round(share)}`;
 }
+
+const count = new Intl.NumberFormat("en-US");
+
+/** A count, as `19,400`, or `—` for no count. */
+export function formatCount(value: number | null): string {
+  return value === null ? "—" : count.format(value);
+}
+
+/** An axis label: from 1,000 in thousands, as `2.5k` or `20k`, else as is, as `250`. */
+export function formatAxis(value: number): string {
+  return value >= 1000 ? `${value / 1000}k` : String(value);
+}
