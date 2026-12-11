@@ -234,8 +234,10 @@ for (const [name, path] of [
       await expect(page.locator("header .logo")).toBeVisible();
       await expect(page.locator("main")).toBeVisible();
       expect(await noPageScroll(page, name)).toEqual([]);
+      // The grid's panel: the first of the page.
       const overflow = await page
         .locator(".panel")
+        .first()
         .evaluate((el) => el.scrollWidth - el.clientWidth);
       if (platform === "mobile") expect(overflow).toBeGreaterThan(0);
       else expect(overflow).toBe(0);

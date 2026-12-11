@@ -31,6 +31,8 @@ export type Scenario = {
   tickets: Record<string, Ticket>;
   /** Answer every listing request with this HTTP status. */
   listStatus?: number;
+  /** Answer each listing request with one of these prefixes with its HTTP status. */
+  prefixStatus?: Record<string, number>;
   /** Answer every Linear request with this HTTP status. */
   linearStatus?: number;
   /** Answer every listing request with status 200 and this raw body. */
@@ -100,20 +102,80 @@ export function scenario(
   };
 }
 
+/** The release metrics folder of craft, as the live release reader lists it. */
+export const RELEASES = "vanoostrum/craft/releases/";
+
+const size = (lines: number, words: number) => ({ files: 1, lines, words });
+
 /**
- * The scenario with session files that cannot be read added: each name joins
- * the first listing page, and its body goes into the files.
+ * The stored release metrics of `version`: `value` lines and words in every
+ * category and in total, `value` words of the skill `rules`, and `value`
+ * tests. `over` replaces top-level fields, such as `tests: null`.
  */
-export function withUnreadable(
+export function release(
+  version: string,
+  value: number,
+  over: Record<string, unknown> = {},
+) {
+  const categories = [
+    "lock",
+    "python_tests",
+    "python",
+    "bash",
+    "skill_text",
+    "evals",
+    "docs",
+    "config",
+    "other",
+  ];
+  return {
+    path: `${RELEASES}v${version}/metrics.json`,
+    body: JSON.stringify({
+      format: 1,
+      version,
+      commit: "0123456789abcdef0123456789abcdef01234567",
+      released_at: "2026-11-01T10:00:00Z",
+      total: size(value, value),
+      categories: Object.fromEntries(
+        categories.map((name) => [name, size(value, value)]),
+      ),
+      skills: { rules: size(value, value) },
+      tests: value,
+      tests_error: null,
+      some_future_field: true,
+      ...over,
+    }),
+  };
+}
+
+/**
+ * The scenario with these stored files added: each new name joins the first
+ * listing page, and its body goes into the files, in place of the body of a
+ * name that is already there. A number answers the fetch with that HTTP status.
+ */
+export function withFiles(
   base: Scenario,
-  files: Record<string, string>,
+  files: Record<string, string | number>,
 ): Scenario {
   const [first = [], ...rest] = base.pages;
+  const listed = new Set(base.pages.flat());
+  const added = Object.keys(files).filter((name) => !listed.has(name));
   return {
     ...base,
-    pages: [[...first, ...Object.keys(files)], ...rest],
+    pages: [[...first, ...added], ...rest],
     files: { ...base.files, ...files },
   };
+}
+
+/** The scenario with these releases stored. */
+export function withReleases(
+  base: Scenario,
+  releases: { path: string; body: string }[],
+): Scenario {
+  return withFiles(
+    base,
+    Object.fromEntries(releases.map((r) => [r.path, r.body])),
+  );
 }
 
 const EMPTY: Scenario = { pages: [[]], files: {}, tickets: {} };
@@ -194,12 +256,17 @@ export class LiveStub {
   }
 
   private list(url: URL, reply: Reply) {
-    if (this.scenario.listStatus)
-      return reply(this.scenario.listStatus, { error: "refused" });
+    const prefix = url.searchParams.get("prefix") ?? "";
+    const status =
+      this.scenario.listStatus ?? this.scenario.prefixStatus?.[prefix];
+    if (status) return reply(status, { error: "refused" });
     if (this.scenario.listBody !== undefined)
       return reply(200, this.scenario.listBody);
     const index = Number(url.searchParams.get("pageToken") ?? "0");
-    const pages = this.scenario.pages;
+    // As GCS does: only the names under the prefix.
+    const pages = this.scenario.pages.map((names) =>
+      names.filter((name) => name.startsWith(prefix)),
+    );
     reply(200, {
       kind: "storage#objects",
       ...(index + 1 < pages.length ? { nextPageToken: String(index + 1) } : {}),

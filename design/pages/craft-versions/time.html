@@ -42,6 +42,193 @@
     </table>
     <p class="note">A phase counts toward the craft version that ran it. A cell is the average over the tickets that had that phase on that version, and "cost a ticket" is the sum of the cells. Work that names no ticket is left out. Craft time averages only over the tickets with time data. Sessions without a known craft version are under "Unknown version" and are not compared.</p>
   </section>
+  <section class="panel" aria-labelledby="size-title">
+    <div class="panel-head">
+      <h2 id="size-title">Craft size <span class="sub">/ per craft release · words for Markdown, lines for code</span></h2>
+    </div>
+    <div class="charts">
+    <figure class="chart">
+      <figcaption><span class="chart-title">Words</span></figcaption>
+      <ul class="series"><li class="at">2.9.0</li><li><i class="s1"></i><span class="name">skill text</span> <b>19,400</b> <span class="change">▲ 16% vs 2.8.2</span></li><li><i class="s2"></i><span class="name">docs</span> <b>4,600</b> <span class="change">▲ 21% vs 2.8.2</span></li></ul>
+      <div class="plot"><div class="y-axis"><span>20k</span><span>10k</span><span>0</span></div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Words per craft release, 2.0.0 to 2.9.0">
+        <line class="grid-line" x1="0" x2="100" y1="100.0" y2="100.0"/>
+        <line class="grid-line" x1="0" x2="100" y1="50.0" y2="50.0"/>
+        <line class="grid-line" x1="0" x2="100" y1="0.0" y2="0.0"/>
+        <polyline class="line s1" points="0.0,54.0 10.0,36.0 20.0,33.0 30.0,33.0 40.0,29.5 50.0,27.0 60.0,25.5 70.0,18.5 80.0,16.5 90.0,16.5 100.0,3.0"/>
+        <line class="dot s1" x1="0.0" y1="54.0" x2="0.0" y2="54.0"/>
+        <line class="dot s1" x1="10.0" y1="36.0" x2="10.0" y2="36.0"/>
+        <line class="dot s1" x1="20.0" y1="33.0" x2="20.0" y2="33.0"/>
+        <line class="dot s1" x1="30.0" y1="33.0" x2="30.0" y2="33.0"/>
+        <line class="dot s1" x1="40.0" y1="29.5" x2="40.0" y2="29.5"/>
+        <line class="dot s1" x1="50.0" y1="27.0" x2="50.0" y2="27.0"/>
+        <line class="dot s1" x1="60.0" y1="25.5" x2="60.0" y2="25.5"/>
+        <line class="dot s1" x1="70.0" y1="18.5" x2="70.0" y2="18.5"/>
+        <line class="dot s1" x1="80.0" y1="16.5" x2="80.0" y2="16.5"/>
+        <line class="dot s1" x1="90.0" y1="16.5" x2="90.0" y2="16.5"/>
+        <line class="dot s1 big" x1="100.0" y1="3.0" x2="100.0" y2="3.0"/>
+        <polyline class="line s2" points="0.0,96.5 10.0,95.5 20.0,94.5 30.0,87.0 40.0,86.5 50.0,82.0 60.0,81.5 70.0,81.5 80.0,81.0 90.0,81.0 100.0,77.0"/>
+        <line class="dot s2" x1="0.0" y1="96.5" x2="0.0" y2="96.5"/>
+        <line class="dot s2" x1="10.0" y1="95.5" x2="10.0" y2="95.5"/>
+        <line class="dot s2" x1="20.0" y1="94.5" x2="20.0" y2="94.5"/>
+        <line class="dot s2" x1="30.0" y1="87.0" x2="30.0" y2="87.0"/>
+        <line class="dot s2" x1="40.0" y1="86.5" x2="40.0" y2="86.5"/>
+        <line class="dot s2" x1="50.0" y1="82.0" x2="50.0" y2="82.0"/>
+        <line class="dot s2" x1="60.0" y1="81.5" x2="60.0" y2="81.5"/>
+        <line class="dot s2" x1="70.0" y1="81.5" x2="70.0" y2="81.5"/>
+        <line class="dot s2" x1="80.0" y1="81.0" x2="80.0" y2="81.0"/>
+        <line class="dot s2" x1="90.0" y1="81.0" x2="90.0" y2="81.0"/>
+        <line class="dot s2 big" x1="100.0" y1="77.0" x2="100.0" y2="77.0"/>
+        </svg></div>
+        <div class="x-axis"><span>2.0.0</span><span>2.9.0</span></div>
+    </figure>
+    <figure class="chart">
+      <figcaption><span class="chart-title">Lines of code</span></figcaption>
+      <ul class="series"><li class="at">2.9.0</li><li><i class="s1"></i><span class="name">python</span> <b>1,260</b> <span class="change">▲ 21% vs 2.8.2</span></li><li><i class="s2"></i><span class="name">python tests</span> <b>4,210</b> <span class="change">▲ 30% vs 2.8.2</span></li><li><i class="s3"></i><span class="name">bash</span> <b>48</b> <span class="change">▲ 20% vs 2.8.2</span></li></ul>
+      <div class="plot"><div class="y-axis"><span>5k</span><span>2.5k</span><span>0</span></div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Lines of code per craft release, 2.0.0 to 2.9.0">
+        <line class="grid-line" x1="0" x2="100" y1="100.0" y2="100.0"/>
+        <line class="grid-line" x1="0" x2="100" y1="50.0" y2="50.0"/>
+        <line class="grid-line" x1="0" x2="100" y1="0.0" y2="0.0"/>
+        <polyline class="line s1" points="0.0,89.6 10.0,89.6 20.0,86.2 30.0,84.8 40.0,84.2 50.0,81.4 60.0,81.4 70.0,81.4 80.0,79.2 90.0,79.2 100.0,74.8"/>
+        <line class="dot s1" x1="0.0" y1="89.6" x2="0.0" y2="89.6"/>
+        <line class="dot s1" x1="10.0" y1="89.6" x2="10.0" y2="89.6"/>
+        <line class="dot s1" x1="20.0" y1="86.2" x2="20.0" y2="86.2"/>
+        <line class="dot s1" x1="30.0" y1="84.8" x2="30.0" y2="84.8"/>
+        <line class="dot s1" x1="40.0" y1="84.2" x2="40.0" y2="84.2"/>
+        <line class="dot s1" x1="50.0" y1="81.4" x2="50.0" y2="81.4"/>
+        <line class="dot s1" x1="60.0" y1="81.4" x2="60.0" y2="81.4"/>
+        <line class="dot s1" x1="70.0" y1="81.4" x2="70.0" y2="81.4"/>
+        <line class="dot s1" x1="80.0" y1="79.2" x2="80.0" y2="79.2"/>
+        <line class="dot s1" x1="90.0" y1="79.2" x2="90.0" y2="79.2"/>
+        <line class="dot s1 big" x1="100.0" y1="74.8" x2="100.0" y2="74.8"/>
+        <polyline class="line s2" points="0.0,85.2 10.0,80.4 20.0,73.0 30.0,65.6 40.0,56.8 50.0,48.4 60.0,47.8 70.0,42.6 80.0,36.2 90.0,35.2 100.0,15.8"/>
+        <line class="dot s2" x1="0.0" y1="85.2" x2="0.0" y2="85.2"/>
+        <line class="dot s2" x1="10.0" y1="80.4" x2="10.0" y2="80.4"/>
+        <line class="dot s2" x1="20.0" y1="73.0" x2="20.0" y2="73.0"/>
+        <line class="dot s2" x1="30.0" y1="65.6" x2="30.0" y2="65.6"/>
+        <line class="dot s2" x1="40.0" y1="56.8" x2="40.0" y2="56.8"/>
+        <line class="dot s2" x1="50.0" y1="48.4" x2="50.0" y2="48.4"/>
+        <line class="dot s2" x1="60.0" y1="47.8" x2="60.0" y2="47.8"/>
+        <line class="dot s2" x1="70.0" y1="42.6" x2="70.0" y2="42.6"/>
+        <line class="dot s2" x1="80.0" y1="36.2" x2="80.0" y2="36.2"/>
+        <line class="dot s2" x1="90.0" y1="35.2" x2="90.0" y2="35.2"/>
+        <line class="dot s2 big" x1="100.0" y1="15.8" x2="100.0" y2="15.8"/>
+        <polyline class="line s3" points="0.0,100.0 10.0,100.0 20.0,100.0 30.0,99.2 40.0,99.2 50.0,99.2 60.0,99.2 70.0,99.2 80.0,99.2 90.0,99.2 100.0,99.0"/>
+        <line class="dot s3" x1="0.0" y1="100.0" x2="0.0" y2="100.0"/>
+        <line class="dot s3" x1="10.0" y1="100.0" x2="10.0" y2="100.0"/>
+        <line class="dot s3" x1="20.0" y1="100.0" x2="20.0" y2="100.0"/>
+        <line class="dot s3" x1="30.0" y1="99.2" x2="30.0" y2="99.2"/>
+        <line class="dot s3" x1="40.0" y1="99.2" x2="40.0" y2="99.2"/>
+        <line class="dot s3" x1="50.0" y1="99.2" x2="50.0" y2="99.2"/>
+        <line class="dot s3" x1="60.0" y1="99.2" x2="60.0" y2="99.2"/>
+        <line class="dot s3" x1="70.0" y1="99.2" x2="70.0" y2="99.2"/>
+        <line class="dot s3" x1="80.0" y1="99.2" x2="80.0" y2="99.2"/>
+        <line class="dot s3" x1="90.0" y1="99.2" x2="90.0" y2="99.2"/>
+        <line class="dot s3 big" x1="100.0" y1="99.0" x2="100.0" y2="99.0"/>
+        </svg></div>
+        <div class="x-axis"><span>2.0.0</span><span>2.9.0</span></div>
+    </figure>
+    <figure class="chart">
+      <figcaption><span class="chart-title">Tests</span></figcaption>
+      <ul class="series"><li class="at">2.9.0</li><li><span class="name">tests</span> <b>455</b> <span class="change">▲ 35% vs 2.8.2</span></li></ul>
+      <div class="plot"><div class="y-axis"><span>500</span><span>250</span><span>0</span></div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Tests per craft release, 2.0.0 to 2.9.0">
+        <line class="grid-line" x1="0" x2="100" y1="100.0" y2="100.0"/>
+        <line class="grid-line" x1="0" x2="100" y1="50.0" y2="50.0"/>
+        <line class="grid-line" x1="0" x2="100" y1="0.0" y2="0.0"/>
+        <polyline class="line s1" points="0.0,90.0 10.0,83.8 20.0,80.8 30.0,75.2 40.0,68.4 50.0,59.4 60.0,58.6 70.0,50.4 80.0,38.2 90.0,32.6 100.0,9.0"/>
+        <line class="dot s1" x1="0.0" y1="90.0" x2="0.0" y2="90.0"/>
+        <line class="dot s1" x1="10.0" y1="83.8" x2="10.0" y2="83.8"/>
+        <line class="dot s1" x1="20.0" y1="80.8" x2="20.0" y2="80.8"/>
+        <line class="dot s1" x1="30.0" y1="75.2" x2="30.0" y2="75.2"/>
+        <line class="dot s1" x1="40.0" y1="68.4" x2="40.0" y2="68.4"/>
+        <line class="dot s1" x1="50.0" y1="59.4" x2="50.0" y2="59.4"/>
+        <line class="dot s1" x1="60.0" y1="58.6" x2="60.0" y2="58.6"/>
+        <line class="dot s1" x1="70.0" y1="50.4" x2="70.0" y2="50.4"/>
+        <line class="dot s1" x1="80.0" y1="38.2" x2="80.0" y2="38.2"/>
+        <line class="dot s1" x1="90.0" y1="32.6" x2="90.0" y2="32.6"/>
+        <line class="dot s1 big" x1="100.0" y1="9.0" x2="100.0" y2="9.0"/>
+        </svg></div>
+        <div class="x-axis"><span>2.0.0</span><span>2.9.0</span></div>
+    </figure>
+    <figure class="chart">
+      <figcaption><span class="chart-title">Total lines</span></figcaption>
+      <ul class="series"><li class="at">2.9.0</li><li><span class="name">all files</span> <b>7,940</b> <span class="change">▲ 20% vs 2.8.2</span></li></ul>
+      <div class="plot"><div class="y-axis"><span>8k</span><span>4k</span><span>0</span></div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Total lines per craft release, 2.0.0 to 2.9.0">
+        <line class="grid-line" x1="0" x2="100" y1="100.0" y2="100.0"/>
+        <line class="grid-line" x1="0" x2="100" y1="50.0" y2="50.0"/>
+        <line class="grid-line" x1="0" x2="100" y1="0.0" y2="0.0"/>
+        <polyline class="line s1" points="0.0,66.9 10.0,58.6 20.0,51.6 30.0,42.0 40.0,36.0 50.0,27.6 60.0,27.1 70.0,23.5 80.0,17.8 90.0,17.1 100.0,0.7"/>
+        <line class="dot s1" x1="0.0" y1="66.9" x2="0.0" y2="66.9"/>
+        <line class="dot s1" x1="10.0" y1="58.6" x2="10.0" y2="58.6"/>
+        <line class="dot s1" x1="20.0" y1="51.6" x2="20.0" y2="51.6"/>
+        <line class="dot s1" x1="30.0" y1="42.0" x2="30.0" y2="42.0"/>
+        <line class="dot s1" x1="40.0" y1="36.0" x2="40.0" y2="36.0"/>
+        <line class="dot s1" x1="50.0" y1="27.6" x2="50.0" y2="27.6"/>
+        <line class="dot s1" x1="60.0" y1="27.1" x2="60.0" y2="27.1"/>
+        <line class="dot s1" x1="70.0" y1="23.5" x2="70.0" y2="23.5"/>
+        <line class="dot s1" x1="80.0" y1="17.8" x2="80.0" y2="17.8"/>
+        <line class="dot s1" x1="90.0" y1="17.1" x2="90.0" y2="17.1"/>
+        <line class="dot s1 big" x1="100.0" y1="0.7" x2="100.0" y2="0.7"/>
+        </svg></div>
+        <div class="x-axis"><span>2.0.0</span><span>2.9.0</span></div>
+    </figure>
+    <figure class="chart">
+      <figcaption><span class="chart-title">Total words</span></figcaption>
+      <ul class="series"><li class="at">2.9.0</li><li><span class="name">all files</span> <b>56,800</b> <span class="change">▲ 20% vs 2.8.2</span></li></ul>
+      <div class="plot"><div class="y-axis"><span>60k</span><span>30k</span><span>0</span></div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Total words per craft release, 2.0.0 to 2.9.0">
+        <line class="grid-line" x1="0" x2="100" y1="100.0" y2="100.0"/>
+        <line class="grid-line" x1="0" x2="100" y1="50.0" y2="50.0"/>
+        <line class="grid-line" x1="0" x2="100" y1="0.0" y2="0.0"/>
+        <polyline class="line s1" points="0.0,71.0 10.0,60.2 20.0,56.3 30.0,47.0 40.0,41.8 50.0,34.7 60.0,33.2 70.0,27.3 80.0,21.8 90.0,21.2 100.0,5.3"/>
+        <line class="dot s1" x1="0.0" y1="71.0" x2="0.0" y2="71.0"/>
+        <line class="dot s1" x1="10.0" y1="60.2" x2="10.0" y2="60.2"/>
+        <line class="dot s1" x1="20.0" y1="56.3" x2="20.0" y2="56.3"/>
+        <line class="dot s1" x1="30.0" y1="47.0" x2="30.0" y2="47.0"/>
+        <line class="dot s1" x1="40.0" y1="41.8" x2="40.0" y2="41.8"/>
+        <line class="dot s1" x1="50.0" y1="34.7" x2="50.0" y2="34.7"/>
+        <line class="dot s1" x1="60.0" y1="33.2" x2="60.0" y2="33.2"/>
+        <line class="dot s1" x1="70.0" y1="27.3" x2="70.0" y2="27.3"/>
+        <line class="dot s1" x1="80.0" y1="21.8" x2="80.0" y2="21.8"/>
+        <line class="dot s1" x1="90.0" y1="21.2" x2="90.0" y2="21.2"/>
+        <line class="dot s1 big" x1="100.0" y1="5.3" x2="100.0" y2="5.3"/>
+        </svg></div>
+        <div class="x-axis"><span>2.0.0</span><span>2.9.0</span></div>
+    </figure>
+    <figure class="chart">
+      <figcaption><span class="chart-title">Skill words</span><form class="pick" method="get" action="default.html">
+        <label for="skill">Skill</label>
+        <select id="skill" name="skill"><option value="rules" selected>rules</option><option value="next">next</option><option value="spec">spec</option><option value="plan">plan</option><option value="build">build</option><option value="review">review</option><option value="merge">merge</option><option value="brainstorm">brainstorm</option><option value="design">design</option></select>
+        <input type="hidden" name="shade" value="time">
+        <button type="submit">Show</button>
+      </form></figcaption>
+      <ul class="series"><li class="at">2.9.0</li><li><span class="name">rules</span> <b>6,900</b> <span class="change">▲ 19% vs 2.8.2</span></li></ul>
+      <div class="plot"><div class="y-axis"><span>8k</span><span>4k</span><span>0</span></div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Skill words per craft release, 2.0.0 to 2.9.0">
+        <line class="grid-line" x1="0" x2="100" y1="100.0" y2="100.0"/>
+        <line class="grid-line" x1="0" x2="100" y1="50.0" y2="50.0"/>
+        <line class="grid-line" x1="0" x2="100" y1="0.0" y2="0.0"/>
+        <polyline class="line s1" points="0.0,61.3 10.0,47.5 20.0,45.0 30.0,45.0 40.0,42.5 50.0,41.2 60.0,40.0 70.0,30.0 80.0,27.5 90.0,27.5 100.0,13.7"/>
+        <line class="dot s1" x1="0.0" y1="61.3" x2="0.0" y2="61.3"/>
+        <line class="dot s1" x1="10.0" y1="47.5" x2="10.0" y2="47.5"/>
+        <line class="dot s1" x1="20.0" y1="45.0" x2="20.0" y2="45.0"/>
+        <line class="dot s1" x1="30.0" y1="45.0" x2="30.0" y2="45.0"/>
+        <line class="dot s1" x1="40.0" y1="42.5" x2="40.0" y2="42.5"/>
+        <line class="dot s1" x1="50.0" y1="41.2" x2="50.0" y2="41.2"/>
+        <line class="dot s1" x1="60.0" y1="40.0" x2="60.0" y2="40.0"/>
+        <line class="dot s1" x1="70.0" y1="30.0" x2="70.0" y2="30.0"/>
+        <line class="dot s1" x1="80.0" y1="27.5" x2="80.0" y2="27.5"/>
+        <line class="dot s1" x1="90.0" y1="27.5" x2="90.0" y2="27.5"/>
+        <line class="dot s1 big" x1="100.0" y1="13.7" x2="100.0" y2="13.7"/>
+        </svg></div>
+        <div class="x-axis"><span>2.0.0</span><span>2.9.0</span></div>
+    </figure>
+    </div>
+    <p class="note">Each point is one craft release, measured at its tag. Words count Markdown: skill text and docs. Lines count code. Totals count every file of the repo. Point at a chart to read the values of one release.</p>
+  </section>
 </main>
 </body>
 </html>

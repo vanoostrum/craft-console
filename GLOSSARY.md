@@ -9,20 +9,20 @@ One Claude Code session of a craft step, with its `metadata.json` in the transcr
 _Avoid_: Run, transcript (the transcript is the file, not the session)
 
 **Transcript bucket**:
-The Google Cloud Storage bucket `gs://craft-transcripts`, which holds the sessions. The app only reads it.
+The Google Cloud Storage bucket `gs://craft-transcripts`, which holds the sessions and the release metrics. The app only reads it.
 
 **Data source**:
 Where the app reads its data: `fixtures` or `live`, set with `CONSOLE_DATA`.
 
 **Fixtures**:
-A synthetic data set in the repository, in the real shape of sessions and Linear tickets. CI and the agents use it.
+A synthetic data set in the repository, in the real shape of sessions, Linear tickets, and release metrics. CI and the agents use it.
 _Avoid_: Mock data, sample data
 
 **Live data**:
 The real sessions from the transcript bucket and the real tickets from Linear.
 
 **Reader**:
-A module that fetches raw sessions or Linear tickets from one data source. The data layer builds everything else from what the readers return.
+A module that fetches raw sessions, Linear tickets, or release metrics from one data source. The data layer builds everything else from what the readers return.
 
 **Repository**:
 The GitHub repository a session worked in, as `<owner>/<repo>`, such as `vanoostrum/craft`. A session outside a repository has none, and the Projects page shows it under "No repository".
@@ -79,7 +79,13 @@ The gaps of a segment that end with an incoming message: craft waits for the own
 The version of craft that ran a segment, such as `2.9.0`, from `craft_version` in `metadata.json`. A segment without one, or with a value that is not three dot-separated whole numbers, has an unknown version. The Craft versions page shows it under "Unknown version".
 
 **Craft versions page**:
-The page at `/versions`: for each craft version, the average cost and craft time per phase per ticket, over all projects, and the change of the totals against the previous version. A phase counts toward the craft version that ran it.
+The page at `/versions`: for each craft version, the average cost and craft time per phase per ticket, over all projects, and the change of the totals against the previous version. A phase counts toward the craft version that ran it. Under it, the Craft size panel charts the release metrics of each craft release.
+
+**Release metrics**:
+The size of the craft repo at one release tag, in `vanoostrum/craft/releases/v<version>/metrics.json` in the transcript bucket: files, lines, and words per category of file, per skill, and in total, and the number of tests. Craft's release step writes them. The Craft size panel of the Craft versions page charts them.
+
+**Unreadable release metrics file**:
+A release metrics file that is not valid JSON, does not have the release metrics shape, or has a `format` other than 1. No chart counts it. The Craft size panel lists it in a notice.
 
 **Max share**:
 An estimate of the real money per project: the monthly price of the owner's Max plan, `CONSOLE_MAX_PLAN_EUR`, split over the projects by their cost in that calendar month. The month is in Europe/Amsterdam time, and a segment counts in the month it ended. It assumes that all Max use is craft.

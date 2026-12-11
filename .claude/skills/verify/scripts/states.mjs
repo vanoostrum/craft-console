@@ -1,7 +1,8 @@
 // Open the Projects page and the Craft versions page on CONSOLE_DATA=live in
 // each state, against the synthetic stub from e2e/live-stub.ts, and save each
 // app screenshot next to the gallery page of that state. The stub sessions have
-// no segments, so /versions shows its empty line in the default state. Needs a built app (`pnpm build`).
+// no segments, so /versions shows its empty line in the default state. The
+// Craft size states open only /versions, next to design/pages/craft-versions/size-*.html. Needs a built app (`pnpm build`).
 // Usage: node states.mjs <evidence dir>
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,10 +12,13 @@ import { openGalleryPage } from "../../../../tests/design/gallery.ts";
 import { readAtLines } from "./page-checks.mjs";
 import {
   LiveStub,
+  release,
+  RELEASES,
   scenario,
   session,
   startLiveApp,
-  withUnreadable,
+  withFiles,
+  withReleases,
 } from "../../../../e2e/live-stub.ts";
 
 const [evidence] = process.argv.slice(2);
@@ -26,7 +30,25 @@ const sessions = [
   session("no-repo", "x1", []),
 ];
 const keys = ["NAP-1", "NAP-2", "CRAFT-1"];
-const normal = scenario(sessions, keys);
+// Eleven synthetic releases, so the Craft size panel shows its charts.
+const releases = [
+  "2.0.0",
+  "2.2.0",
+  "2.3.0",
+  "2.4.0",
+  "2.5.0",
+  "2.6.0",
+  "2.7.0",
+  "2.8.0",
+  "2.8.1",
+  "2.8.2",
+  "2.9.0",
+].map((version, i) => release(version, 1000 + 150 * i * i));
+const normal = withReleases(scenario(sessions, keys), releases);
+const BAD_RELEASE = `${RELEASES}v2.8.1/metrics.json`;
+/** The cost panel and the Craft size panel of /versions. */
+const COST = "[aria-labelledby=versions-title]";
+const SIZE = "[aria-labelledby=size-title]";
 const bad = [
   "vanoostrum/craft/sessions/2f9c41d0-8a7e-5b31-9c04-6d2e8f1a7b55/metadata.json",
   "vanoostrum/nap-time/sessions/a71e09b4-3c2d-5f68-8e1b-04c9d7f25a13/metadata.json",
@@ -43,13 +65,13 @@ const STATES = [
         feature: "craft-versions",
         path: "/versions",
         gallery: "empty",
-        check: "p.note",
+        check: `${COST} p.note`,
       },
     ],
   },
   {
     state: "empty",
-    scenario: scenario([], []),
+    scenario: withReleases(scenario([], []), releases),
     pages: [
       {
         feature: "projects",
@@ -61,13 +83,14 @@ const STATES = [
         feature: "craft-versions",
         path: "/versions",
         gallery: "empty",
-        check: "p.note",
+        check: `${COST} p.note`,
       },
     ],
   },
   {
     state: "error",
-    scenario: { ...normal, listStatus: 403 },
+    // The session listing has no prefix: only it fails.
+    scenario: { ...normal, prefixStatus: { "": 403 } },
     pages: [
       {
         feature: "projects",
@@ -79,13 +102,13 @@ const STATES = [
         feature: "craft-versions",
         path: "/versions",
         gallery: "error",
-        check: ".notice.error",
+        check: `${COST} .notice.error`,
       },
     ],
   },
   {
     state: "skipped-files",
-    scenario: withUnreadable(normal, {
+    scenario: withFiles(normal, {
       [bad[0]]: "{",
       [bad[1]]: '{"repo": 1}',
     }),
@@ -100,11 +123,42 @@ const STATES = [
         feature: "craft-versions",
         path: "/versions",
         gallery: "skipped-files",
-        check: ".notice[role=status]",
+        check: `${COST} .notice[role=status]`,
       },
     ],
   },
+  // The Craft size states: only /versions shows them.
+  {
+    state: "size-empty",
+    scenario: scenario(sessions, keys),
+    pages: [sizePage("size-empty", `${SIZE} p.note`)],
+  },
+  {
+    state: "size-error",
+    scenario: { ...normal, prefixStatus: { [RELEASES]: 403 } },
+    pages: [sizePage("size-error", `${SIZE} .notice.error`)],
+  },
+  {
+    state: "size-skipped-files",
+    scenario: withFiles(normal, { [BAD_RELEASE]: "{" }),
+    pages: [sizePage("size-skipped-files", `${SIZE} .notice[role=status]`)],
+  },
+  {
+    state: "size-no-tests",
+    scenario: withReleases(normal, [
+      release("2.8.1", 1000 + 150 * 64, {
+        tests: null,
+        tests_error: "pytest failed",
+      }),
+    ]),
+    pages: [sizePage("size-no-tests", `${SIZE} polyline.line + polyline.line`)],
+  },
 ];
+
+/** The /versions page of a Craft size state, next to its gallery page. */
+function sizePage(gallery, check) {
+  return { feature: "craft-versions", path: "/versions", gallery, check };
+}
 
 const stub = new LiveStub();
 await stub.start();

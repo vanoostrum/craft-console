@@ -4,7 +4,7 @@ import { consoleSettings, type ConsoleSettings } from "./console-data";
 import { fixtureReaders } from "./fixture-readers";
 import { liveReaders } from "./live-readers";
 import { ReadError } from "./read-error";
-import type { Readers, Ticket } from "./readers";
+import type { Readers, ReleaseRead, Ticket } from "./readers";
 import { ticketKeys } from "./projects";
 import type { SessionMetadata } from "./session-metadata";
 
@@ -49,8 +49,27 @@ let projects: (() => Promise<Cached<ProjectsRead>>) | undefined;
 /** The read for the Projects page, the project pages, and the Craft versions page, kept for 5 minutes. A failed read returns its ReadError and is not kept. Every other error is thrown again. */
 export function projectsRead(): Promise<Cached<ProjectsRead> | ReadError> {
   projects ??= cachedRead(() => readProjects(selectReaders(consoleSettings())));
-  return projects().catch((error: unknown) => {
+  return orReadError(projects());
+}
+
+/** The value of a read, or its ReadError. Every other error is thrown again. */
+function orReadError<T>(read: Promise<T>): Promise<T | ReadError> {
+  return read.catch((error: unknown) => {
     if (error instanceof ReadError) return error;
     throw error;
   });
+}
+
+let releases: (() => Promise<Cached<ReleaseRead>>) | undefined;
+
+/**
+ * The release metrics for the Craft size panel. The read is kept for 5
+ * minutes, and the live reader keeps each file that parses for the life of the
+ * server. A failed read returns its ReadError and is not kept.
+ */
+export function releasesRead(): Promise<Cached<ReleaseRead> | ReadError> {
+  releases ??= cachedRead(() =>
+    selectReaders(consoleSettings()).releases.releases(),
+  );
+  return orReadError(releases());
 }

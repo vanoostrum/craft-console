@@ -194,7 +194,9 @@ async function expectFrame(page: Page, shade: "cost" | "time") {
   );
   await expect(page.getByText("Back to Projects")).toHaveCount(0);
   await expectNoReadAt(page);
-  await expect(page.locator("p.note")).toHaveText([NOTE, MISSING_COST_NOTE]);
+  await expect(
+    page.getByRole("region", { name: /^Craft versions/ }).locator("p.note"),
+  ).toHaveText([NOTE, MISSING_COST_NOTE]);
 }
 
 test("/versions shows each craft version, newest first, with Unknown version last, shaded by cost", async ({

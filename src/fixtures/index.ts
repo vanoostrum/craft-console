@@ -24,6 +24,17 @@ import s22 from "./sessions/fixture-session-22.json";
 import s23 from "./sessions/fixture-session-23.json";
 import s24 from "./sessions/fixture-session-24.json";
 import s25 from "./sessions/fixture-session-25.json";
+import r1 from "./releases/fixture-release-01.json";
+import r2 from "./releases/fixture-release-02.json";
+import r3 from "./releases/fixture-release-03.json";
+import r4 from "./releases/fixture-release-04.json";
+import r5 from "./releases/fixture-release-05.json";
+import r6 from "./releases/fixture-release-06.json";
+import r7 from "./releases/fixture-release-07.json";
+import r8 from "./releases/fixture-release-08.json";
+import r9 from "./releases/fixture-release-09.json";
+import r10 from "./releases/fixture-release-10.json";
+import r11 from "./releases/fixture-release-11.json";
 import tickets from "./tickets.json";
 
 export const sessionFiles: unknown[] = [
@@ -54,3 +65,16 @@ export const sessionFiles: unknown[] = [
   s25,
 ];
 export const ticketFile: unknown = tickets;
+export const releaseFiles: unknown[] = [
+  r1,
+  r2,
+  r3,
+  r4,
+  r5,
+  r6,
+  r7,
+  r8,
+  r9,
+  r10,
+  r11,
+];

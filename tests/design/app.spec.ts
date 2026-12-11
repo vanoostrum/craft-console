@@ -17,6 +17,7 @@ const ROUTES = [
   "/projects/vanoostrum/unknown",
   "/versions",
   "/versions?shade=time",
+  "/versions?skill=spec",
 ];
 
 for (const route of ROUTES)

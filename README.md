@@ -14,7 +14,7 @@ pnpm dev
 
 The app starts on http://localhost:3000. `http://localhost:3000/api/health` returns `ok`, and `/` shows the fixture rows.
 
-`CONSOLE_DATA` picks the data source. Unset, empty, or `fixtures` reads the fixtures in `src/fixtures/`. `live` reads the transcript bucket `gs://craft-transcripts` and Linear. The app keeps each read for 5 minutes.
+`CONSOLE_DATA` picks the data source. Unset, empty, or `fixtures` reads the fixtures in `src/fixtures/`. `live` reads the transcript bucket `gs://craft-transcripts` and Linear. The app keeps each read for 5 minutes, and each release metrics file for as long as it runs.
 
 ## Live data
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ReleaseMetrics } from "./release-metrics";
 import type { SessionMetadata } from "./session-metadata";
 
 /**
@@ -47,4 +48,23 @@ export interface TicketReader {
   tickets(keys: readonly string[]): Promise<Ticket[]>;
 }
 
-export type Readers = { sessions: SessionReader; tickets: TicketReader };
+/**
+ * What a `ReleaseReader` reads: the release metrics of every release whose
+ * file parses, and the path of each file that does not (an unreadable release
+ * metrics file).
+ */
+export type ReleaseRead = {
+  releases: ReleaseMetrics[];
+  unreadable: string[];
+};
+
+export interface ReleaseReader {
+  /** The release metrics of every craft release in the data source. */
+  releases(): Promise<ReleaseRead>;
+}
+
+export type Readers = {
+  sessions: SessionReader;
+  tickets: TicketReader;
+  releases: ReleaseReader;
+};

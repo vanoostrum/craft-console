@@ -30,23 +30,25 @@ export function PageFrame({
   );
 }
 
-/** The head of a panel: the title `id` with its sub line, and the panel's one action. */
+/** The head of a panel: the title `id` with its sub line, and the panel's one action. The title is an h1, or an h2 for a second panel. */
 export function PanelHead({
   id,
   title,
   sub,
   action,
+  level: Heading = "h1",
 }: {
   id: string;
   title: ReactNode;
   sub: ReactNode;
   action?: ReactNode;
+  level?: "h1" | "h2";
 }) {
   return (
     <div className="panel-head">
-      <h1 id={id}>
+      <Heading id={id}>
         {title} <span className="sub">{sub}</span>
-      </h1>
+      </Heading>
       {action}
     </div>
   );

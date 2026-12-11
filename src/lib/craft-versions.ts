@@ -1,4 +1,5 @@
 import { attributedSegments, type AttributedSegment } from "./attribution";
+import { change, type Change } from "./change";
 import { allMissingModels, PHASES, phaseOf, type Phase } from "./cost";
 import type { Ticket } from "./readers";
 import { perPhase, sumOf, type SegmentSum } from "./segment-sums";
@@ -21,10 +22,6 @@ export type VersionCell = {
   workSeconds: number | null;
   missingModels: string[];
 };
-
-/** The change line of one total. Null: no change line. */
-export type Change =
-  { kind: "change"; percent: number; vs: string } | { kind: "first" } | null;
 
 export type VersionRow = {
   /** The version as `craft_version` gives it; null for the Unknown version row. */
@@ -66,22 +63,6 @@ function cell(segments: readonly Counted[] | undefined): VersionCell | null {
         : null,
     missingModels: [...new Set(all.flatMap((w) => [...w.missing]))].sort(),
   };
-}
-
-/** The change of `value` against the nearest older row with a value; `first` on the oldest known row. */
-function change(
-  value: number | null,
-  older: readonly VersionRow[],
-  of: (row: VersionRow) => number | null,
-): Change {
-  if (value === null) return null;
-  if (older.length === 0) return { kind: "first" };
-  const base = older.find((row) => of(row) !== null);
-  const was = base ? of(base)! : 0;
-  if (!(was > 0)) return null;
-  // `|| 0` turns -0 into 0.
-  const percent = Math.round((100 * (value - was)) / was) || 0;
-  return { kind: "change", percent, vs: base!.version! };
 }
 
 /** The segments of tickets that Linear knows, after the brief move, by version (null: unknown). */
@@ -127,15 +108,26 @@ function versionRow(
 function setChanges(knownRows: readonly VersionRow[]) {
   for (const [i, r] of knownRows.entries()) {
     const older = knownRows.slice(i + 1);
-    r.costChange = change(r.cost, older, (o) => o.cost);
-    r.timeChange = change(r.workSeconds, older, (o) => o.workSeconds);
+    const of = (value: (o: VersionRow) => number | null) =>
+      older.map((o) => ({ value: value(o), version: o.version! }));
+    r.costChange = change(
+      r.cost,
+      of((o) => o.cost),
+    );
+    r.timeChange = change(
+      r.workSeconds,
+      of((o) => o.workSeconds),
+    );
   }
 }
 
-const newestFirst = (a: string, b: string) => {
+/** The craft version order, oldest first, for `sort`: below 0 when `a` is older than `b`. */
+export function compareCraftVersions(a: string, b: string): number {
   const [x, y] = [parseCraftVersion(a)!, parseCraftVersion(b)!];
-  return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
-};
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+}
+
+const newestFirst = (a: string, b: string) => compareCraftVersions(b, a);
 
 /**
  * The Craft versions page: per craft version, the average cost and craft time
