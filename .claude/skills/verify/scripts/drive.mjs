@@ -298,7 +298,7 @@ async function checkShadeLink(tab, page, shade, log) {
     failures.push(`${page.path} has the wrong Shade by link current`);
 }
 
-/** Craft versions: newest first, Unknown version last and unshaded, no NaN. */
+/** Craft versions: newest first, Unknown version last and unshaded, no NaN; and the six Craft size charts. */
 async function checkVersions(tab, page, platform, log) {
   const rows = await tab.locator("table.grid tbody tr").evaluateAll((trs) =>
     trs.map((tr) =>
@@ -338,6 +338,20 @@ async function checkVersions(tab, page, platform, log) {
   await checkShadeLink(tab, page, page.versions, log);
   const notes = await tab.locator("p.note").allTextContents();
   log.push(`notes: ${JSON.stringify(notes)}`);
+  const charts = await tab
+    .locator("[aria-labelledby=size-title] figure.chart")
+    .evaluateAll((figures) =>
+      figures.map((figure) =>
+        [...figure.querySelectorAll(".chart-title, .series li, .x-axis span")]
+          .map((el) => el.textContent.trim())
+          .join(" | "),
+      ),
+    );
+  log.push(`Craft size charts:\n${charts.join("\n")}`);
+  if (charts.length !== 6)
+    failures.push(
+      `${page.path} shows ${charts.length} Craft size charts, not 6, on ${platform}`,
+    );
 }
 
 /** Projects: the rows equal the fixture totals, and each name links to its project page. */
