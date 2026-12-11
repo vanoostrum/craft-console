@@ -121,10 +121,13 @@ function setChanges(knownRows: readonly VersionRow[]) {
   }
 }
 
-const newestFirst = (a: string, b: string) => {
+/** The craft version order, oldest first, for `sort`: below 0 when `a` is older than `b`. */
+export function compareCraftVersions(a: string, b: string): number {
   const [x, y] = [parseCraftVersion(a)!, parseCraftVersion(b)!];
-  return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
-};
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+}
+
+const newestFirst = (a: string, b: string) => compareCraftVersions(b, a);
 
 /**
  * The Craft versions page: per craft version, the average cost and craft time

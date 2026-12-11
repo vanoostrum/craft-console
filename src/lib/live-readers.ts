@@ -92,7 +92,8 @@ async function listNames(
 /**
  * Fetch the body of each name, `FETCHES_AT_ONCE` at a time, and hand it to
  * `take` with its index. A failed fetch does not stop the others: once all
- * are done, the first failure is thrown.
+ * are done, the first failure is thrown. An error that is not a ReadError,
+ * such as one from `take`, is thrown at once.
  */
 async function fetchEach(
   objects: string,
@@ -100,17 +101,20 @@ async function fetchEach(
   names: readonly string[],
   take: (body: string, index: number) => void,
 ): Promise<void> {
-  const failures: unknown[] = [];
+  const failures: ReadError[] = [];
   let next = 0;
   const worker = async () => {
     while (next < names.length) {
       const index = next++;
       const url = `${objects}/${encodeURIComponent(names[index])}?alt=media`;
+      let body: string;
       try {
-        take(await (await getOk(url, headers)).text(), index);
+        body = await (await getOk(url, headers)).text();
       } catch (error) {
-        failures.push(error);
+        failures.push(readError("bucket", error));
+        continue;
       }
+      take(body, index);
     }
   };
   await Promise.all(

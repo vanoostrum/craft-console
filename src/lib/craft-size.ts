@@ -1,5 +1,5 @@
 import { change, type Change } from "./change";
-import { parseCraftVersion } from "./craft-versions";
+import { compareCraftVersions } from "./craft-versions";
 import type { ReleaseMetrics } from "./release-metrics";
 
 /** One line of a chart: a value per release, null for no value, and the change line at each release. */
@@ -59,11 +59,6 @@ export function roundTop(max: number): number {
   return power * ROUND.find((step) => step * power >= max)!;
 }
 
-const oldestFirst = (a: ReleaseMetrics, b: ReleaseMetrics) => {
-  const [x, y] = [parseCraftVersion(a.version)!, parseCraftVersion(b.version)!];
-  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
-};
-
 function series(
   name: string,
   values: (number | null)[],
@@ -104,7 +99,9 @@ export function craftSize(
   readable: readonly ReleaseMetrics[],
   asked: string | undefined,
 ): CraftSize {
-  const releases = [...readable].sort(oldestFirst);
+  const releases = [...readable].sort((a, b) =>
+    compareCraftVersions(a.version, b.version),
+  );
   const versions = releases.map((r) => r.version);
   const charts = CHARTS.map(([title, fields]) =>
     chart(

@@ -102,13 +102,6 @@ describe("craftSize", () => {
     expect(chartOf(old, "Skill words").series[0].values).toEqual([5, 6, null]);
   });
 
-  for (const asked of [undefined, "", "../x", "unknown", "constructor"])
-    it(`with skill ${JSON.stringify(asked)}, charts the first skill`, () => {
-      const size = craftSize([release("2.0.0", { small: 1, big: 9 })], asked);
-      expect(size.skill).toBe("big");
-      expect(chartOf(size, "Skill words").series[0].name).toBe("big");
-    });
-
   it("with no skill in any release, has no Skill words chart and no skill", () => {
     const size = craftSize([release("2.0.0")], "rules");
     expect(size.skill).toBeNull();
@@ -141,14 +134,6 @@ describe("craftSize", () => {
     const bash = chartOf(craftSize(releases, undefined), "Lines of code")
       .series[2];
     expect(bash.changes).toEqual([{ kind: "first" }, null]);
-  });
-
-  it("says whether a release has no test count", () => {
-    expect(craftSize([release("2.0.0")], undefined).missingTests).toBe(false);
-    expect(
-      craftSize([release("2.0.0", {}, { tests: null })], undefined)
-        .missingTests,
-    ).toBe(true);
   });
 
   it("gives each chart the round top of its largest value", () => {

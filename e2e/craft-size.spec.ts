@@ -240,6 +240,7 @@ for (const query of [
   "?skill=",
   "?skill=..%2Fx",
   "?skill=unknown",
+  "?skill=constructor",
   "?skill=spec&skill=plan",
 ])
   test(`/versions${query} charts the first skill`, async ({ page }) => {
