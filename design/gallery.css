@@ -142,7 +142,6 @@ td.empty-row { font-family: var(--sans); color: var(--muted); text-align: left; 
 
 /* Crumbs */
 .crumbs { color: var(--muted); }
-.crumbs a { color: var(--accent); }
 
 /* Grid */
 table.grid { font-family: var(--mono); font-size: 12px; min-width: 1200px; }
