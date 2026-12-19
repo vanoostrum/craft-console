@@ -10,6 +10,7 @@ const RULE_SECTIONS: Record<string, string[]> = {
     "A fixed clock for fixtures.",
     "Keep the design checks strict.",
     "Playwright matches the image.",
+    "One copy of a page's expected copy.",
   ],
 };
 // Each `## In CLAUDE.md` bullet, with a phrase that its `CLAUDE.md` line holds.
