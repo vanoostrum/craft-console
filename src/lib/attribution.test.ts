@@ -61,7 +61,7 @@ describe("attributedSegments", () => {
     expect(moved[0]).toMatchObject({ repo: null, ticket: "A-1" });
   });
 
-  // On a tie, "outside a repository" sorts as its stored name "no-repo".
+  // On a tie, "outside a repository" sorts as its stored name, repoSlug(null).
   it.each([
     ["p/q", null],
     ["a/b", "a/b"],

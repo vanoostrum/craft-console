@@ -6,6 +6,7 @@ Craft Console's project rules. The project rules win over the `nextjs` profile a
 
 - **Register each fixture.** A new session fixture in `src/fixtures/sessions/`, or release metrics fixture in `src/fixtures/releases/`, is imported in `src/fixtures/index.ts`, or no reader sees it. Source: `src/fixtures/index.ts`.
 - **One version order.** Order craft versions only with the comparator in `src/lib/craft-versions.ts`, and do not write a second compare of version parts. Source: lesson, https://github.com/vanoostrum/craft-console/pull/22
+- **One place for the stored no-repo value.** Only `src/lib/session-metadata.ts` writes the stored no-repo value `"no-repo"` in the TypeScript code of `src/`. Other code and the unit tests get its stored or URL form from `repoSlug`. The rule does not cover the session fixtures in `src/fixtures/`, which hold the value as data, or the unit test of `session-metadata.ts`, which checks that the parser takes it. The CSS class `no-repo` of the projects table row, as in `src/app/page.tsx`, is a class name, not the stored value. `tests/repo/no-repo-value.spec.ts` checks the rule. Source: lesson, https://github.com/vanoostrum/craft-console/pull/19
 
 ## Tests and checks
 
