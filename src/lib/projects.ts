@@ -42,7 +42,7 @@ export type Project = {
 
 export const NO_REPOSITORY = "No repository";
 
-/** The path of a project page: `/projects/<owner>/<repo>`, or `/projects/no-repo` for the sessions outside a repository. */
+/** The path of a project page: `/projects/<owner>/<repo>`, or `/projects/` and the slug from `repoSlug` for the sessions outside a repository. */
 export const projectPath = (repository: string | null) =>
   `/projects/${repoSlug(repository)}`;
 
