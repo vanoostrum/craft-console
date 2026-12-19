@@ -1,14 +1,11 @@
-import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import {
+  git,
+  presentTrackedFiles,
+} from "../../scripts/metric-report/tool-runs.ts";
 import { repoText, ROOT, section } from "./repo-text";
 
 // The craft-only line of craft 3, as the craft README "Upgrade to 3.0" gives it.
@@ -18,17 +15,10 @@ const CRAFT_ONLY_LINE =
 const SPEC_STEP = "craft:spec";
 const THIS_FILE = "tests/repo/craft-version.spec.ts";
 
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, { cwd, encoding: "utf8" });
-
-// The tracked files of the repo at `root` that name the spec step. A tracked file that is
-// deleted but not staged has nothing to read, so it names nothing.
+// The tracked files of the repo at `root` that name the spec step.
 const filesNamingSpecStep = (root: string) =>
-  git(root, "ls-files", "-z")
-    .split("\0")
-    .filter(Boolean)
+  presentTrackedFiles(root)
     .filter((path) => path !== THIS_FILE)
-    .filter((path) => existsSync(join(root, path)))
     .filter((path) => readFileSync(join(root, path)).includes(SPEC_STEP));
 
 // A git repo with `files` committed, and `deleted` then removed from the working tree, unstaged.
