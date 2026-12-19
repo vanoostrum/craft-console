@@ -102,11 +102,15 @@ export const measured = (path: string) =>
   !path.startsWith(".next/") &&
   !path.endsWith("next-env.d.ts");
 
-export const trackedFiles = (root: string) =>
-  git(root, "ls-files", "-z", "--", "*.ts", "*.tsx")
+// The tracked files under `pathspecs` that are in the working tree: a tracked file that is
+// deleted but not staged is left out.
+export const presentTrackedFiles = (root: string, ...pathspecs: string[]) =>
+  git(root, "ls-files", "-z", "--", ...pathspecs)
     .split("\0")
-    .filter((path) => path && measured(path) && existsSync(join(root, path)))
-    .sort();
+    .filter((path) => path && existsSync(join(root, path)));
+
+export const trackedFiles = (root: string) =>
+  presentTrackedFiles(root, "*.ts", "*.tsx").filter(measured).sort();
 
 const lineCount = (text: string) =>
   text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
