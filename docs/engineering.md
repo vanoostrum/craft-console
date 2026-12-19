@@ -13,6 +13,7 @@ Craft Console's project rules. The project rules win over the `nextjs` profile a
 - **A fixed clock for fixtures.** With the fixtures, the tests set `CONSOLE_NOW` to `2026-11-22T12:00:00Z`, in `playwright.config.ts` and in the env of the `e2e` CI job. `CONSOLE_NOW` has no effect on live data. Source: `playwright.config.ts`, `.github/workflows/ci.yml`, `src/lib/console-data.ts`.
 - **Keep the design checks strict.** When a gallery page fails a design check, fix the page through `craft:design`. Do not weaken the check. Source: `.claude/skills/project-verify/SKILL.md`, `tests/design/failures.spec.ts`.
 - **Playwright matches the image.** `@playwright/test` stays at the version whose Chromium is in the cloud image. Change it only after checking the image. Source: `.claude/skills/project-verify/SKILL.md`, `package.json`.
+- **One copy of a page's expected copy.** A verify script imports the expected copy and markers that an e2e test of the same page checks from a module in `e2e/`, and does not write its own copy. Source: lesson, https://github.com/vanoostrum/craft-console/pull/21
 - **One list of gallery pages.** A test that needs the gallery pages imports `GALLERY_PAGES` from `tests/design/gallery.ts`, and does not list the files itself. Source: lesson, https://github.com/vanoostrum/craft-console/pull/14
 
 ## In CLAUDE.md
