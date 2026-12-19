@@ -1,6 +1,9 @@
 // The tests take the gallery pages from the one list, GALLERY_PAGES.
-import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import {
+  presentTrackedFiles,
+  TESTS,
+} from "../../scripts/metric-report/tool-runs.ts";
 import { repoText, ROOT } from "./repo-text";
 
 const LIST = "tests/design/gallery.ts";
@@ -15,14 +18,11 @@ const GALLERY_PATH = /design\/|\.html\b/;
 const listsGalleryFiles = (text: string) =>
   LISTER.test(text) && GALLERY_PATH.test(text);
 
-// The tracked TypeScript files of the tests, the e2e tests, and the unit tests.
+// The test files that are in the working tree: the e2e tests, the repo and design tests, and the unit tests.
 const testFiles = () =>
-  execFileSync("git", ["ls-files", "e2e", "tests", "src/**/*.test.ts"], {
-    cwd: ROOT,
-    encoding: "utf8",
-  })
-    .split("\n")
-    .filter((path) => /\.tsx?$/.test(path));
+  presentTrackedFiles(ROOT, "e2e", "tests", "src").filter(
+    (path) => TESTS.test(path) && /\.tsx?$/.test(path),
+  );
 
 test("the check finds a test that lists the gallery files itself", () => {
   const dir = 'const dir = "design/pages";';
