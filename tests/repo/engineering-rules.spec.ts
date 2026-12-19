@@ -11,6 +11,7 @@ const RULE_SECTIONS: Record<string, string[]> = {
     "Keep the design checks strict.",
     "Playwright matches the image.",
     "One copy of a page's expected copy.",
+    "One list of gallery pages.",
   ],
 };
 // Each `## In CLAUDE.md` bullet, with a phrase that its `CLAUDE.md` line holds.
