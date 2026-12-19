@@ -4,6 +4,8 @@ import { expect, test } from "@playwright/test";
 import { repoText, ROOT } from "./repo-text";
 
 const LIST = "tests/design/gallery.ts";
+// This file names a lister and `design/` in its own examples.
+const SELF = "tests/repo/gallery-pages.spec.ts";
 
 // A file lists the gallery files when it calls a file lister, such as
 // `readdirSync` or `globSync`, and names `design/` or `.html`. The path can sit
@@ -31,9 +33,9 @@ test("the check finds a test that lists the gallery files itself", () => {
 
 test(`no test lists the gallery files itself, outside ${LIST}`, () => {
   const files = testFiles();
-  expect(files).toContain(LIST);
+  expect(files).toEqual(expect.arrayContaining([LIST, SELF]));
   const listing = files.filter(
-    (path) => path !== LIST && listsGalleryFiles(repoText(path)),
+    (path) => ![LIST, SELF].includes(path) && listsGalleryFiles(repoText(path)),
   );
   expect(listing).toEqual([]);
 });
