@@ -5,6 +5,17 @@ import {
   expectTopBar,
   MISSING_COST_NOTE,
 } from "./page-frame";
+import {
+  NAP_TIME_MILESTONE,
+  NAP_TIME_PLAN,
+  NO_REPOSITORY,
+  NOT_A_NUMBER,
+  SHADE_BY_COST,
+  SHADE_BY_TIME,
+  TOTAL,
+  foldLabel,
+  openLabel,
+} from "./page-copy";
 
 /**
  * The project pages on the fixtures, with CONSOLE_NOW=2026-11-22T12:00:00Z.
@@ -34,7 +45,7 @@ type Row = [string, string, string[], string[]];
 const NAP_TIME: Row[] = [
   [
     "group",
-    "Plan: Sample app v1",
+    NAP_TIME_PLAN,
     [
       "€3.35 15m",
       "€9.95 1h03m",
@@ -66,7 +77,7 @@ const NAP_TIME: Row[] = [
   ],
   [
     "milestone",
-    "Sample app v1: Reports",
+    NAP_TIME_MILESTONE,
     ["·", "€5.54 33m", "·", "€0.76 10m", "€1.55 13m", "·", "€0.85 5m"],
     ["€8.71", "1h01m", "12h"],
   ],
@@ -164,7 +175,7 @@ const NAP_TIME: Row[] = [
   ],
   [
     "total",
-    "Total",
+    TOTAL,
     [
       "€6.70 35m",
       "€15.09 1h36m",
@@ -235,7 +246,7 @@ const CRAFT: Row[] = [
   ],
   [
     "total",
-    "Total",
+    TOTAL,
     ["·", "€8.55", "·", "€1.31", "€2.51", "·", "·"],
     ["€12.37", "—", "—"],
   ],
@@ -250,7 +261,7 @@ const NO_REPO: Row[] = [
   ],
   [
     "total",
-    "Total",
+    TOTAL,
     ["·", "·", "·", "·", "·", "·", "€3.72 13m"],
     ["€3.72", "13m", "2h20m"],
   ],
@@ -323,7 +334,7 @@ test.describe("Projects overview links", () => {
         "NapTime",
         "NapTime",
         "vanoostrum/sandbox",
-        "No repository",
+        NO_REPOSITORY,
       ]);
       const hrefs = await links.evaluateAll((as) =>
         as.map((a) => a.getAttribute("href")),
@@ -351,7 +362,7 @@ test.describe("Projects overview links", () => {
       "shade = craft time",
     );
     await page.goto("/");
-    await page.getByRole("link", { name: "No repository" }).click();
+    await page.getByRole("link", { name: NO_REPOSITORY }).click();
     await expect(page).toHaveURL(/\/projects\/no-repo$/);
   });
 });
@@ -363,7 +374,11 @@ test.describe("Project page", () => {
     await page.goto("/projects/vanoostrum/nap-time");
     await expect(page).toHaveTitle("NapTime · Craft Console");
     await expectTopBar(page, "Projects");
-    await expectShadeSwitch(page, "/projects/vanoostrum/nap-time", "€ cost");
+    await expectShadeSwitch(
+      page,
+      "/projects/vanoostrum/nap-time",
+      SHADE_BY_COST,
+    );
     await expect(page.locator(".crumbs")).toHaveText("Projects / NapTime");
     await expect(
       page.locator(".crumbs").getByRole("link", { name: "Projects" }),
@@ -429,7 +444,7 @@ test.describe("Project page", () => {
     await page.goto("/projects/vanoostrum/nap-time");
     await page
       .getByRole("group", { name: "Shade by" })
-      .getByRole("link", { name: "craft time" })
+      .getByRole("link", { name: SHADE_BY_TIME })
       .click();
     await expect(page).toHaveURL(
       /\/projects\/vanoostrum\/nap-time\?shade=time$/,
@@ -440,7 +455,7 @@ test.describe("Project page", () => {
     await expectShadeSwitch(
       page,
       "/projects/vanoostrum/nap-time",
-      "craft time",
+      SHADE_BY_TIME,
     );
     const steps = await page.locator("tbody tr").evaluateAll((trs) =>
       trs.map((tr) =>
@@ -471,7 +486,7 @@ test.describe("Project page", () => {
     await page.goto("/projects/vanoostrum/nap-time?shade=time");
     await page
       .getByRole("group", { name: "Shade by" })
-      .getByRole("link", { name: "€ cost" })
+      .getByRole("link", { name: SHADE_BY_COST })
       .click();
     await expect(page).toHaveURL(/\/projects\/vanoostrum\/nap-time$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
@@ -517,7 +532,7 @@ test.describe("Project page", () => {
         "tbody td.c1, tbody td.c2, tbody td.c3, tbody td.c4, tbody td.c5",
       ),
     ).toHaveCount(0);
-    expect(await page.locator("body").innerText()).not.toContain("NaN");
+    expect(await page.locator("body").innerText()).not.toContain(NOT_A_NUMBER);
   });
 
   test("No repository shows only No ticket and Total, with no repository and no Open in Linear", async ({
@@ -526,7 +541,7 @@ test.describe("Project page", () => {
     await page.goto("/projects/no-repo");
     await expect(page).toHaveTitle("No repository · Craft Console");
     await expectTopBar(page, "Projects");
-    await expectShadeSwitch(page, "/projects/no-repo", "€ cost");
+    await expectShadeSwitch(page, "/projects/no-repo", SHADE_BY_COST);
     await expect(page.locator(".crumbs")).toHaveText(
       "Projects / No repository",
     );
@@ -598,13 +613,13 @@ test.describe("Folding", () => {
     const buttons = page.locator("tbody button.fold");
     await expect(buttons).toHaveCount(5);
     for (const name of [
-      "Plan: Sample app v1",
-      "Sample app v1: Reports",
+      NAP_TIME_PLAN,
+      NAP_TIME_MILESTONE,
       "Sample app v1: Record",
       "Plan: Sample tooling",
       "Single tickets",
     ]) {
-      const button = foldButton(page, `Fold ${name}`);
+      const button = foldButton(page, foldLabel(name));
       await expect(button).toHaveAttribute("aria-expanded", "true");
     }
     await expect(
@@ -618,8 +633,8 @@ test.describe("Folding", () => {
     await page.goto("/projects/vanoostrum/nap-time");
     const visible = page.locator("tbody tr:visible");
     await expect(visible).toHaveCount(NAP_TIME.length);
-    await foldButton(page, "Fold Plan: Sample tooling").click();
-    const open = foldButton(page, "Open Plan: Sample tooling");
+    await foldButton(page, foldLabel("Plan: Sample tooling")).click();
+    const open = foldButton(page, openLabel("Plan: Sample tooling"));
     await expect(open).toHaveAttribute("aria-expanded", "false");
     await expect(visible).toHaveCount(
       NAP_TIME.length - rowsHiddenBy("Plan: Sample tooling"),
@@ -630,10 +645,9 @@ test.describe("Folding", () => {
     ).toHaveText("€6.46");
     await expect(page.locator("tr.total td").nth(8)).toHaveText("€47.43");
     await open.click();
-    await expect(foldButton(page, "Fold Plan: Sample tooling")).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    await expect(
+      foldButton(page, foldLabel("Plan: Sample tooling")),
+    ).toHaveAttribute("aria-expanded", "true");
     await expect(visible).toHaveCount(NAP_TIME.length);
   });
 
@@ -642,22 +656,22 @@ test.describe("Folding", () => {
   }) => {
     await page.goto("/projects/vanoostrum/nap-time");
     const visible = page.locator("tbody tr:visible");
-    await foldButton(page, "Fold Sample app v1: Reports").click();
+    await foldButton(page, foldLabel(NAP_TIME_MILESTONE)).click();
     await expect(visible).toHaveCount(
-      NAP_TIME.length - rowsHiddenBy("Sample app v1: Reports"),
+      NAP_TIME.length - rowsHiddenBy(NAP_TIME_MILESTONE),
     );
-    await foldButton(page, "Fold Plan: Sample app v1").click();
+    await foldButton(page, foldLabel(NAP_TIME_PLAN)).click();
     await expect(visible).toHaveCount(
-      NAP_TIME.length - rowsHiddenBy("Plan: Sample app v1"),
+      NAP_TIME.length - rowsHiddenBy(NAP_TIME_PLAN),
     );
     await expect(page.getByText("NAP-100")).toBeHidden();
-    await foldButton(page, "Open Plan: Sample app v1").click();
-    const reports = foldButton(page, "Open Sample app v1: Reports");
+    await foldButton(page, openLabel(NAP_TIME_PLAN)).click();
+    const reports = foldButton(page, openLabel(NAP_TIME_MILESTONE));
     await expect(reports).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByText("NAP-104")).toBeHidden();
     await expect(page.getByText("NAP-101")).toBeVisible();
     await expect(visible).toHaveCount(
-      NAP_TIME.length - rowsHiddenBy("Sample app v1: Reports"),
+      NAP_TIME.length - rowsHiddenBy(NAP_TIME_MILESTONE),
     );
     await expect(page.locator("tr.total td").nth(8)).toHaveText("€47.43");
     await page.reload();

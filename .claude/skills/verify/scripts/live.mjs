@@ -9,6 +9,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { PLATFORMS } from "../../../../tests/design/checks.ts";
+import {
+  MISSING_COST_START,
+  NO_REPOSITORY,
+} from "../../../../e2e/page-copy.ts";
 
 const [base, evidence] = process.argv.slice(2);
 const BUCKET = "gs://craft-transcripts/";
@@ -90,7 +94,7 @@ const after = listing();
 say(`gcloud storage ls after the request: ${after.length} metadata.json files`);
 say(`page skipped files: ${skipped.length}`);
 const missingModels = notes.filter((note) =>
-  note.startsWith("* Some cost is missing"),
+  note.startsWith(MISSING_COST_START),
 );
 say(
   `page missing-model note: ${missingModels.length ? missingModels[0] : "none"}`,
@@ -155,7 +159,7 @@ async function expected(list) {
   for (const path of list) {
     const session = sessions.get(path);
     if (!session) continue;
-    const name = session.repo === "no-repo" ? "No repository" : session.repo;
+    const name = session.repo === "no-repo" ? NO_REPOSITORY : session.repo;
     const group = groups.get(name) ?? { sessions: 0, tickets: new Set() };
     group.sessions += 1;
     for (const key of session.tickets)

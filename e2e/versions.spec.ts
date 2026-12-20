@@ -5,6 +5,12 @@ import {
   expectTopBar,
   MISSING_COST_NOTE,
 } from "./page-frame";
+import {
+  NOT_A_NUMBER,
+  SHADE_BY_COST,
+  SHADE_BY_TIME,
+  UNKNOWN_VERSION,
+} from "./page-copy";
 
 // The Craft versions page on the fixtures, with CONSOLE_NOW=2026-11-22T12:00:00Z.
 
@@ -145,7 +151,7 @@ async function expectGrid(page: Page, shade: "cost" | "time") {
     await expect(tds).toHaveCount(COLUMNS.length);
     if (row.version === null) {
       await expect(tr).toHaveClass("unknown");
-      await expect(tds.nth(0)).toHaveText("Unknown version");
+      await expect(tds.nth(0)).toHaveText(UNKNOWN_VERSION);
       await expect(tds.nth(0).locator(".key")).toHaveCount(0);
     } else {
       await expect(tr).not.toHaveClass(/unknown/);
@@ -174,7 +180,7 @@ async function expectGrid(page: Page, shade: "cost" | "time") {
     await expectTotal(tds.nth(9), row.cost);
     await expectTotal(tds.nth(10), row.time);
   }
-  await expect(page.locator("main")).not.toContainText("NaN");
+  await expect(page.locator("main")).not.toContainText(NOT_A_NUMBER);
 }
 
 async function expectFrame(page: Page, shade: "cost" | "time") {
@@ -190,7 +196,7 @@ async function expectFrame(page: Page, shade: "cost" | "time") {
   await expectShadeSwitch(
     page,
     "/versions",
-    shade === "cost" ? "€ cost" : "craft time",
+    shade === "cost" ? SHADE_BY_COST : SHADE_BY_TIME,
   );
   await expect(page.getByText("Back to Projects")).toHaveCount(0);
   await expectNoReadAt(page);
@@ -212,11 +218,11 @@ test("the Shade by switch shades the grid by craft time and back", async ({
 }) => {
   await page.goto("/versions");
   const toggle = page.getByRole("group", { name: "Shade by" });
-  await toggle.getByRole("link", { name: "craft time" }).click();
+  await toggle.getByRole("link", { name: SHADE_BY_TIME }).click();
   await expect(page).toHaveURL(/\/versions\?shade=time$/);
   await expectFrame(page, "time");
   await expectGrid(page, "time");
-  await toggle.getByRole("link", { name: "€ cost" }).click();
+  await toggle.getByRole("link", { name: SHADE_BY_COST }).click();
   await expect(page).toHaveURL(/\/versions$/);
   await expectFrame(page, "cost");
   await expectGrid(page, "cost");

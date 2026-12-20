@@ -1,6 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { noPageScroll, PLATFORMS } from "../tests/design/checks";
 import { expectNoReadAt, expectTopBar, MISSING_COST_NOTE } from "./page-frame";
+import {
+  NO_COST,
+  NO_CRAFT_TIME,
+  NO_REPOSITORY,
+  SHADE_BY_COST,
+  SHADE_BY_TIME,
+} from "./page-copy";
 
 const BUCKET =
   "https://console.cloud.google.com/storage/browser/craft-transcripts";
@@ -32,7 +39,7 @@ const ROWS = [
     sessions: "4",
     cells: ["3", "€12.37", "€4.12", "—", "—", "—", "≈ €20"],
     cost: "spec 69%, build 11%, review 20%",
-    time: "no craft time",
+    time: NO_CRAFT_TIME,
   },
   {
     name: "NapTime",
@@ -55,11 +62,11 @@ const ROWS = [
     repo: "vanoostrum/sandbox",
     sessions: "1",
     cells: ["1", "€0.00", "€0.00", "25m", "25m", "20m", "—"],
-    cost: "no cost",
+    cost: NO_COST,
     time: "spec 100%",
   },
   {
-    name: "No repository",
+    name: NO_REPOSITORY,
     repo: null,
     sessions: "2",
     cells: ["0", "€3.72", "—", "13m", "—", "2h20m", "≈ €6"],
@@ -88,10 +95,13 @@ async function expectShade(page: Page, shade: "cost" | "time") {
     `Phase mix · ${label}`,
   ]);
   const toggle = page.getByRole("group", { name: "Shade by" });
-  await expect(toggle.getByRole("link")).toHaveText(["€ cost", "craft time"]);
+  await expect(toggle.getByRole("link")).toHaveText([
+    SHADE_BY_COST,
+    SHADE_BY_TIME,
+  ]);
   await expect(toggle.locator('[aria-current="true"]')).toHaveCount(1);
   await expect(toggle.locator('[aria-current="true"]')).toHaveText(
-    shade === "cost" ? "€ cost" : "craft time",
+    shade === "cost" ? SHADE_BY_COST : SHADE_BY_TIME,
   );
   const rows = page.locator("tbody tr");
   await expect(rows).toHaveCount(ROWS.length);
@@ -161,7 +171,7 @@ test.describe("Projects", () => {
   }) => {
     await page.goto("/");
     const toggle = page.getByRole("group", { name: "Shade by" });
-    await toggle.getByRole("link", { name: "craft time" }).click();
+    await toggle.getByRole("link", { name: SHADE_BY_TIME }).click();
     await expect(page).toHaveURL(/\/\?shade=time$/);
     await expectShade(page, "time");
     await page.reload();
@@ -173,7 +183,7 @@ test.describe("Projects", () => {
           .slice(1, 8)
           .map((text) => text.trim()),
       ).toEqual(row.cells);
-    await toggle.getByRole("link", { name: "€ cost" }).click();
+    await toggle.getByRole("link", { name: SHADE_BY_COST }).click();
     await expect(page).toHaveURL(/\/$/);
     await expectShade(page, "cost");
   });
