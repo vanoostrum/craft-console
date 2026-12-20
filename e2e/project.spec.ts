@@ -13,6 +13,8 @@ import {
   SHADE_BY_COST,
   SHADE_BY_TIME,
   TOTAL,
+  foldLabel,
+  openLabel,
 } from "./page-copy";
 
 /**
@@ -617,7 +619,7 @@ test.describe("Folding", () => {
       "Plan: Sample tooling",
       "Single tickets",
     ]) {
-      const button = foldButton(page, `Fold ${name}`);
+      const button = foldButton(page, foldLabel(name));
       await expect(button).toHaveAttribute("aria-expanded", "true");
     }
     await expect(
@@ -631,8 +633,8 @@ test.describe("Folding", () => {
     await page.goto("/projects/vanoostrum/nap-time");
     const visible = page.locator("tbody tr:visible");
     await expect(visible).toHaveCount(NAP_TIME.length);
-    await foldButton(page, "Fold Plan: Sample tooling").click();
-    const open = foldButton(page, "Open Plan: Sample tooling");
+    await foldButton(page, foldLabel("Plan: Sample tooling")).click();
+    const open = foldButton(page, openLabel("Plan: Sample tooling"));
     await expect(open).toHaveAttribute("aria-expanded", "false");
     await expect(visible).toHaveCount(
       NAP_TIME.length - rowsHiddenBy("Plan: Sample tooling"),
@@ -643,10 +645,9 @@ test.describe("Folding", () => {
     ).toHaveText("€6.46");
     await expect(page.locator("tr.total td").nth(8)).toHaveText("€47.43");
     await open.click();
-    await expect(foldButton(page, "Fold Plan: Sample tooling")).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    await expect(
+      foldButton(page, foldLabel("Plan: Sample tooling")),
+    ).toHaveAttribute("aria-expanded", "true");
     await expect(visible).toHaveCount(NAP_TIME.length);
   });
 
@@ -655,17 +656,17 @@ test.describe("Folding", () => {
   }) => {
     await page.goto("/projects/vanoostrum/nap-time");
     const visible = page.locator("tbody tr:visible");
-    await foldButton(page, `Fold ${NAP_TIME_MILESTONE}`).click();
+    await foldButton(page, foldLabel(NAP_TIME_MILESTONE)).click();
     await expect(visible).toHaveCount(
       NAP_TIME.length - rowsHiddenBy(NAP_TIME_MILESTONE),
     );
-    await foldButton(page, `Fold ${NAP_TIME_PLAN}`).click();
+    await foldButton(page, foldLabel(NAP_TIME_PLAN)).click();
     await expect(visible).toHaveCount(
       NAP_TIME.length - rowsHiddenBy(NAP_TIME_PLAN),
     );
     await expect(page.getByText("NAP-100")).toBeHidden();
-    await foldButton(page, `Open ${NAP_TIME_PLAN}`).click();
-    const reports = foldButton(page, `Open ${NAP_TIME_MILESTONE}`);
+    await foldButton(page, openLabel(NAP_TIME_PLAN)).click();
+    const reports = foldButton(page, openLabel(NAP_TIME_MILESTONE));
     await expect(reports).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByText("NAP-104")).toBeHidden();
     await expect(page.getByText("NAP-101")).toBeVisible();

@@ -1,6 +1,6 @@
 // The expected copy that the e2e tests and the verify scripts in
 // .claude/skills/verify/scripts/ both check: row labels, link labels, phase
-// bar titles, and text markers. Written by hand, not imported from `src/`.
+// bar titles, text markers, and the fold button names. Written by hand, not imported from `src/`.
 // tests/repo/expected-copy.spec.ts fails when a verify script holds its own
 // copy of a value here.
 
@@ -39,3 +39,9 @@ export const NAP_TIME_MILESTONE = "Sample app v1: Reports";
 
 /** The plan row of the NapTime project page, with a fold button. */
 export const NAP_TIME_PLAN = "Plan: Sample app v1";
+
+/** The name of the button that folds the group row `row`. */
+export const foldLabel = (row: string) => `Fold ${row}`;
+
+/** The name of the button that opens the folded group row `row`. */
+export const openLabel = (row: string) => `Open ${row}`;

@@ -8,7 +8,9 @@ import * as PAGE_COPY from "../../e2e/page-copy";
 import { repoText, ROOT } from "./repo-text";
 
 const SCRIPTS = ".claude/skills/verify/scripts";
-const EXPECTED_COPY = new Set<string>(Object.values(PAGE_COPY));
+const EXPECTED_COPY = new Set<string>(
+  Object.values(PAGE_COPY).filter((v) => typeof v === "string"),
+);
 
 /** The string literals of a script, also template literals without a `${}`. */
 function stringLiterals(text: string): string[] {

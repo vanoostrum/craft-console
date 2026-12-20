@@ -23,6 +23,8 @@ import {
   SHADE_BY_TIME,
   TOTAL,
   UNKNOWN_VERSION,
+  foldLabel,
+  openLabel,
 } from "../../../../e2e/page-copy.ts";
 import { readAtLines } from "./page-checks.mjs";
 
@@ -440,7 +442,7 @@ const rowsUnder = (tab, name) =>
       (tr, i) => i > at && stops.some((c) => tr.classList.contains(c)),
     );
     return (end < 0 ? trs.length : end) - at - 1;
-  }, `Fold ${name}`);
+  }, foldLabel(name));
 
 /** Fold a milestone, fold its plan, open the plan: the milestone stays folded. */
 async function checkFold(tab, page, log) {
@@ -468,12 +470,12 @@ async function checkFold(tab, page, log) {
   log.push(
     `fold: rows under ${NAP_TIME_MILESTONE}: ${milestoneRows}, rows under ${NAP_TIME_PLAN}: ${planRows}`,
   );
-  await click(`Fold ${NAP_TIME_MILESTONE}`);
-  const one = await state(`after Fold ${NAP_TIME_MILESTONE}`);
-  await click(`Fold ${NAP_TIME_PLAN}`);
-  const two = await state(`after Fold ${NAP_TIME_PLAN}`);
-  await click(`Open ${NAP_TIME_PLAN}`);
-  const three = await state(`after Open ${NAP_TIME_PLAN}`);
+  await click(foldLabel(NAP_TIME_MILESTONE));
+  const one = await state(`after ${foldLabel(NAP_TIME_MILESTONE)}`);
+  await click(foldLabel(NAP_TIME_PLAN));
+  const two = await state(`after ${foldLabel(NAP_TIME_PLAN)}`);
+  await click(openLabel(NAP_TIME_PLAN));
+  const three = await state(`after ${openLabel(NAP_TIME_PLAN)}`);
   await tab.reload();
   const four = await state("after reload");
   const ok =
@@ -483,7 +485,7 @@ async function checkFold(tab, page, log) {
     one.visible === start.visible - milestoneRows &&
     two.visible === start.visible - planRows &&
     three.visible === one.visible &&
-    three.expanded.includes(`Open ${NAP_TIME_MILESTONE}=false`) &&
+    three.expanded.includes(`${openLabel(NAP_TIME_MILESTONE)}=false`) &&
     four.visible === start.visible &&
     four.expanded.every((e) => e.endsWith("=true")) &&
     [one, two, three, four].every((s) => s.total === start.total);
