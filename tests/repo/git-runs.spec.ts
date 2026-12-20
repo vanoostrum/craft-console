@@ -7,6 +7,9 @@ import { repoText, ROOT } from "./repo-text";
 const HOLDER = "scripts/metric-report/tool-runs.ts";
 // This file names each form in its own samples.
 const SELF = "tests/repo/git-runs.spec.ts";
+// The gallery pages guard names `git ls-files` in its pattern and samples, and runs no git.
+const GALLERY_GUARD = "tests/repo/gallery-pages.spec.ts";
+const EXEMPT = [HOLDER, SELF, GALLERY_GUARD];
 
 // A `child_process` call whose command is git, such as `spawnSync("git", ...)` or
 // `execSync("git status")`. The command may sit on the next line after the parenthesis.
@@ -46,9 +49,9 @@ test("the check passes the shared helpers and other commands", () => {
 
 test(`no TypeScript or .mjs file runs git itself, outside ${HOLDER}`, () => {
   const files = presentTrackedFiles(ROOT, "*.ts", "*.tsx", "*.mjs");
-  expect(files).toEqual(expect.arrayContaining([HOLDER, SELF]));
+  expect(files).toEqual(expect.arrayContaining(EXEMPT));
   const own = files.filter(
-    (path) => ![HOLDER, SELF].includes(path) && runsGitItself(repoText(path)),
+    (path) => !EXEMPT.includes(path) && runsGitItself(repoText(path)),
   );
   expect(own).toEqual([]);
 });
