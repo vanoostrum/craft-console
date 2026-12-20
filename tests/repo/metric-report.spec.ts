@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { git } from "../../scripts/metric-report/tool-runs.ts";
 import { ROOT } from "./repo-text";
+import { commitTestRepo } from "./test-repo";
 
 const SCRIPT = join(ROOT, "scripts", "metric-report.ts");
 const NEW = "—";
@@ -128,21 +129,6 @@ const PAGE_CHANGED = `export default function Page() {
 
 type Files = Record<string, string | null>;
 
-// The commit identity of the test repos, so a commit needs no git config of the machine.
-const commit = (dir: string, message: string) =>
-  git(
-    dir,
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.com",
-    "commit",
-    "--quiet",
-    "--no-gpg-sign",
-    "-m",
-    message,
-  );
-
 // Write each file, or delete it for `null`.
 const write = (dir: string, files: Files) => {
   for (const [path, text] of Object.entries(files)) {
@@ -184,11 +170,11 @@ const makeRepo = (base: Files, head: Files, without: string[] = []) => {
   linkModules(dir, without);
   git(dir, "init", "--quiet", "--initial-branch=main");
   git(dir, "add", "-A");
-  commit(dir, "base");
+  commitTestRepo(dir, "base");
   git(dir, "checkout", "--quiet", "-b", "feature");
   write(dir, head);
   git(dir, "add", "-A");
-  commit(dir, "head");
+  commitTestRepo(dir, "head");
   return dir;
 };
 
