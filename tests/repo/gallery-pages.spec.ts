@@ -12,12 +12,14 @@ const SELF = "tests/repo/gallery-pages.spec.ts";
 
 // A file lists the gallery files when it calls a file lister, such as
 // `readdirSync`, `opendir`, `globSync`, `new Glob(`, `git ls-files`, or
-// `presentTrackedFiles`, and names `design/`, `.html`, or a `"design"` pathspec.
+// `presentTrackedFiles`, and names `design/`, `.html`, a `"design"` pathspec, or
+// `design` later on a `git ls-files` line, as in a shell string.
 // The path can sit in a variable, as in the test that PR 14 fixed, so the two
 // need not share a line.
 const LISTER =
   /\b(?:readdir|opendir|glob)\w*\(|\bnew Glob\(|\bls-files\b|\b(?:presentTrackedFiles|trackedFiles)\(/;
-const GALLERY_PATH = /design\/|\.html\b|["'`]design["'`]/;
+const GALLERY_PATH =
+  /design\/|\.html\b|["'`]design["'`]|\bls-files\b.*\bdesign\b/;
 const listsGalleryFiles = (text: string) =>
   LISTER.test(text) && GALLERY_PATH.test(text);
 
@@ -37,6 +39,9 @@ test("the check finds a test that lists the gallery files itself", () => {
 test("the check finds each other way to list the gallery files", () => {
   const listers = [
     'execFileSync("git", ["ls-files", "design"]);',
+    'execSync("git ls-files design");',
+    'execSync("git ls-files -- design");',
+    "execSync(`git ls-files design`);",
     'opendirSync("design/pages");',
     'await opendir("design/pages");',
     'new Glob("design/**/*.html", {});',
