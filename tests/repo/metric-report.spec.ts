@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { git } from "../../scripts/metric-report/tool-runs.ts";
 import { ROOT } from "./repo-text";
 
 const SCRIPT = join(ROOT, "scripts", "metric-report.ts");
@@ -127,21 +128,20 @@ const PAGE_CHANGED = `export default function Page() {
 
 type Files = Record<string, string | null>;
 
-const git = (cwd: string, ...args: string[]) => {
-  const result = spawnSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: "Test",
-      GIT_AUTHOR_EMAIL: "test@example.com",
-      GIT_COMMITTER_NAME: "Test",
-      GIT_COMMITTER_EMAIL: "test@example.com",
-    },
-  });
-  expect(result.status, result.stderr).toBe(0);
-  return result.stdout;
-};
+// The commit identity of the test repos, so a commit needs no git config of the machine.
+const commit = (dir: string, message: string) =>
+  git(
+    dir,
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "--quiet",
+    "--no-gpg-sign",
+    "-m",
+    message,
+  );
 
 // Write each file, or delete it for `null`.
 const write = (dir: string, files: Files) => {
@@ -184,11 +184,11 @@ const makeRepo = (base: Files, head: Files, without: string[] = []) => {
   linkModules(dir, without);
   git(dir, "init", "--quiet", "--initial-branch=main");
   git(dir, "add", "-A");
-  git(dir, "commit", "--quiet", "--no-gpg-sign", "-m", "base");
+  commit(dir, "base");
   git(dir, "checkout", "--quiet", "-b", "feature");
   write(dir, head);
   git(dir, "add", "-A");
-  git(dir, "commit", "--quiet", "--no-gpg-sign", "-m", "head");
+  commit(dir, "head");
   return dir;
 };
 
