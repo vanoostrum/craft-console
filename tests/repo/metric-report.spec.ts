@@ -15,7 +15,9 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { git } from "../../scripts/metric-report/tool-runs.ts";
 import { ROOT } from "./repo-text";
+import { commitTestRepo } from "./test-repo";
 
 const SCRIPT = join(ROOT, "scripts", "metric-report.ts");
 const NEW = "—";
@@ -127,22 +129,6 @@ const PAGE_CHANGED = `export default function Page() {
 
 type Files = Record<string, string | null>;
 
-const git = (cwd: string, ...args: string[]) => {
-  const result = spawnSync("git", args, {
-    cwd,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: "Test",
-      GIT_AUTHOR_EMAIL: "test@example.com",
-      GIT_COMMITTER_NAME: "Test",
-      GIT_COMMITTER_EMAIL: "test@example.com",
-    },
-  });
-  expect(result.status, result.stderr).toBe(0);
-  return result.stdout;
-};
-
 // Write each file, or delete it for `null`.
 const write = (dir: string, files: Files) => {
   for (const [path, text] of Object.entries(files)) {
@@ -184,11 +170,11 @@ const makeRepo = (base: Files, head: Files, without: string[] = []) => {
   linkModules(dir, without);
   git(dir, "init", "--quiet", "--initial-branch=main");
   git(dir, "add", "-A");
-  git(dir, "commit", "--quiet", "--no-gpg-sign", "-m", "base");
+  commitTestRepo(dir, "base");
   git(dir, "checkout", "--quiet", "-b", "feature");
   write(dir, head);
   git(dir, "add", "-A");
-  git(dir, "commit", "--quiet", "--no-gpg-sign", "-m", "head");
+  commitTestRepo(dir, "head");
   return dir;
 };
 
