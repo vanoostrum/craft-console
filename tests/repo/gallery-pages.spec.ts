@@ -11,10 +11,15 @@ const LIST = "tests/design/gallery.ts";
 const SELF = "tests/repo/gallery-pages.spec.ts";
 
 // A file lists the gallery files when it calls a file lister, such as
-// `readdirSync` or `globSync`, and names `design/` or `.html`. The path can sit
-// in a variable, as in the test that PR 14 fixed, so the two need not share a line.
-const LISTER = /\b(?:readdir|glob)\w*\(/;
-const GALLERY_PATH = /design\/|\.html\b/;
+// `readdirSync`, `opendir`, `globSync`, `new Glob(`, `git ls-files`, or
+// `presentTrackedFiles`, and names `design/`, `.html`, a `"design"` pathspec, or
+// `design` later on a `git ls-files` line, as in a shell string.
+// The path can sit in a variable, as in the test that PR 14 fixed, so the two
+// need not share a line.
+const LISTER =
+  /\b(?:readdir|opendir|glob)\w*\(|\bnew Glob\(|\bls-files\b|\b(?:presentTrackedFiles|trackedFiles)\(/;
+const GALLERY_PATH =
+  /design\/|\.html\b|["'`]design["'`]|\bls-files\b.*\bdesign\b/;
 const listsGalleryFiles = (text: string) =>
   LISTER.test(text) && GALLERY_PATH.test(text);
 
@@ -29,6 +34,26 @@ test("the check finds a test that lists the gallery files itself", () => {
   expect(listsGalleryFiles(`${dir}\nreaddirSync(join(ROOT, dir));`)).toBe(true);
   expect(listsGalleryFiles(repoText(LIST))).toBe(true);
   expect(listsGalleryFiles('readdirSync(".github/actions");')).toBe(false);
+});
+
+test("the check finds each other way to list the gallery files", () => {
+  const listers = [
+    'execFileSync("git", ["ls-files", "design"]);',
+    'execSync("git ls-files design");',
+    'execSync("git ls-files -- design");',
+    "execSync(`git ls-files design`);",
+    'opendirSync("design/pages");',
+    'await opendir("design/pages");',
+    'new Glob("design/**/*.html", {});',
+    'presentTrackedFiles(ROOT, "design");',
+    'trackedFiles(ROOT).filter((path) => path.startsWith("design/"));',
+  ];
+  for (const lister of listers) {
+    expect(listsGalleryFiles(lister), lister).toBe(true);
+  }
+  expect(listsGalleryFiles('presentTrackedFiles(ROOT, "e2e", "tests");')).toBe(
+    false,
+  );
 });
 
 test(`no test lists the gallery files itself, outside ${LIST}`, () => {
