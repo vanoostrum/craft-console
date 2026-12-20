@@ -5,7 +5,12 @@ import {
   expectTopBar,
   MISSING_COST_NOTE,
 } from "./page-frame";
-import { SHADE_BY_COST, SHADE_BY_TIME, UNKNOWN_VERSION } from "./page-copy";
+import {
+  NOT_A_NUMBER,
+  SHADE_BY_COST,
+  SHADE_BY_TIME,
+  UNKNOWN_VERSION,
+} from "./page-copy";
 
 // The Craft versions page on the fixtures, with CONSOLE_NOW=2026-11-22T12:00:00Z.
 
@@ -175,7 +180,7 @@ async function expectGrid(page: Page, shade: "cost" | "time") {
     await expectTotal(tds.nth(9), row.cost);
     await expectTotal(tds.nth(10), row.time);
   }
-  await expect(page.locator("main")).not.toContainText("NaN");
+  await expect(page.locator("main")).not.toContainText(NOT_A_NUMBER);
 }
 
 async function expectFrame(page: Page, shade: "cost" | "time") {

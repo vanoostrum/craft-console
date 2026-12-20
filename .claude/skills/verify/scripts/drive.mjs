@@ -13,9 +13,12 @@ import { DEFAULT_MAX_PLAN_EUR } from "../../../../src/lib/console-data.ts";
 import { noPageScroll, PLATFORMS } from "../../../../tests/design/checks.ts";
 import { openGalleryPage } from "../../../../tests/design/gallery.ts";
 import {
+  NAP_TIME_MILESTONE,
+  NAP_TIME_PLAN,
   NO_COST,
   NO_CRAFT_TIME,
   NO_REPOSITORY,
+  NOT_A_NUMBER,
   SHADE_BY_COST,
   SHADE_BY_TIME,
   TOTAL,
@@ -342,7 +345,7 @@ async function checkVersions(tab, page, platform, log) {
     .some((r) => r.some((cell) => / \[c[1-5]\]$/.test(cell)));
   if (unknownShaded)
     failures.push(`${page.path} shades the Unknown version row`);
-  if ((await tab.locator("main").innerText()).includes("NaN"))
+  if ((await tab.locator("main").innerText()).includes(NOT_A_NUMBER))
     failures.push(`${page.path} shows NaN on ${platform}`);
   await checkShadeLink(tab, page, page.versions, log);
   const notes = await tab.locator("p.note").allTextContents();
@@ -418,9 +421,6 @@ async function checkFirstProjectLink(tab, page, log) {
   await tab.goto(base + page.path);
 }
 
-const MILESTONE = "Sample app v1: Reports";
-const PLAN = "Plan: Sample app v1";
-
 /**
  * The rows that folding `name` hides, counted from the grid: the rows after
  * its row up to the next `tr.group` or `tr.total`, and for a milestone also up
@@ -463,17 +463,17 @@ async function checkFold(tab, page, log) {
   const click = (name) =>
     tab.getByRole("button", { name, exact: true }).click();
   const start = await state("on load");
-  const milestoneRows = await rowsUnder(tab, MILESTONE);
-  const planRows = await rowsUnder(tab, PLAN);
+  const milestoneRows = await rowsUnder(tab, NAP_TIME_MILESTONE);
+  const planRows = await rowsUnder(tab, NAP_TIME_PLAN);
   log.push(
-    `fold: rows under ${MILESTONE}: ${milestoneRows}, rows under ${PLAN}: ${planRows}`,
+    `fold: rows under ${NAP_TIME_MILESTONE}: ${milestoneRows}, rows under ${NAP_TIME_PLAN}: ${planRows}`,
   );
-  await click(`Fold ${MILESTONE}`);
-  const one = await state(`after Fold ${MILESTONE}`);
-  await click(`Fold ${PLAN}`);
-  const two = await state(`after Fold ${PLAN}`);
-  await click(`Open ${PLAN}`);
-  const three = await state(`after Open ${PLAN}`);
+  await click(`Fold ${NAP_TIME_MILESTONE}`);
+  const one = await state(`after Fold ${NAP_TIME_MILESTONE}`);
+  await click(`Fold ${NAP_TIME_PLAN}`);
+  const two = await state(`after Fold ${NAP_TIME_PLAN}`);
+  await click(`Open ${NAP_TIME_PLAN}`);
+  const three = await state(`after Open ${NAP_TIME_PLAN}`);
   await tab.reload();
   const four = await state("after reload");
   const ok =
@@ -483,7 +483,7 @@ async function checkFold(tab, page, log) {
     one.visible === start.visible - milestoneRows &&
     two.visible === start.visible - planRows &&
     three.visible === one.visible &&
-    three.expanded.includes(`Open ${MILESTONE}=false`) &&
+    three.expanded.includes(`Open ${NAP_TIME_MILESTONE}=false`) &&
     four.visible === start.visible &&
     four.expanded.every((e) => e.endsWith("=true")) &&
     [one, two, three, four].every((s) => s.total === start.total);

@@ -6,7 +6,10 @@ import {
   MISSING_COST_NOTE,
 } from "./page-frame";
 import {
+  NAP_TIME_MILESTONE,
+  NAP_TIME_PLAN,
   NO_REPOSITORY,
+  NOT_A_NUMBER,
   SHADE_BY_COST,
   SHADE_BY_TIME,
   TOTAL,
@@ -40,7 +43,7 @@ type Row = [string, string, string[], string[]];
 const NAP_TIME: Row[] = [
   [
     "group",
-    "Plan: Sample app v1",
+    NAP_TIME_PLAN,
     [
       "€3.35 15m",
       "€9.95 1h03m",
@@ -72,7 +75,7 @@ const NAP_TIME: Row[] = [
   ],
   [
     "milestone",
-    "Sample app v1: Reports",
+    NAP_TIME_MILESTONE,
     ["·", "€5.54 33m", "·", "€0.76 10m", "€1.55 13m", "·", "€0.85 5m"],
     ["€8.71", "1h01m", "12h"],
   ],
@@ -527,7 +530,7 @@ test.describe("Project page", () => {
         "tbody td.c1, tbody td.c2, tbody td.c3, tbody td.c4, tbody td.c5",
       ),
     ).toHaveCount(0);
-    expect(await page.locator("body").innerText()).not.toContain("NaN");
+    expect(await page.locator("body").innerText()).not.toContain(NOT_A_NUMBER);
   });
 
   test("No repository shows only No ticket and Total, with no repository and no Open in Linear", async ({
@@ -608,8 +611,8 @@ test.describe("Folding", () => {
     const buttons = page.locator("tbody button.fold");
     await expect(buttons).toHaveCount(5);
     for (const name of [
-      "Plan: Sample app v1",
-      "Sample app v1: Reports",
+      NAP_TIME_PLAN,
+      NAP_TIME_MILESTONE,
       "Sample app v1: Record",
       "Plan: Sample tooling",
       "Single tickets",
@@ -652,22 +655,22 @@ test.describe("Folding", () => {
   }) => {
     await page.goto("/projects/vanoostrum/nap-time");
     const visible = page.locator("tbody tr:visible");
-    await foldButton(page, "Fold Sample app v1: Reports").click();
+    await foldButton(page, `Fold ${NAP_TIME_MILESTONE}`).click();
     await expect(visible).toHaveCount(
-      NAP_TIME.length - rowsHiddenBy("Sample app v1: Reports"),
+      NAP_TIME.length - rowsHiddenBy(NAP_TIME_MILESTONE),
     );
-    await foldButton(page, "Fold Plan: Sample app v1").click();
+    await foldButton(page, `Fold ${NAP_TIME_PLAN}`).click();
     await expect(visible).toHaveCount(
-      NAP_TIME.length - rowsHiddenBy("Plan: Sample app v1"),
+      NAP_TIME.length - rowsHiddenBy(NAP_TIME_PLAN),
     );
     await expect(page.getByText("NAP-100")).toBeHidden();
-    await foldButton(page, "Open Plan: Sample app v1").click();
-    const reports = foldButton(page, "Open Sample app v1: Reports");
+    await foldButton(page, `Open ${NAP_TIME_PLAN}`).click();
+    const reports = foldButton(page, `Open ${NAP_TIME_MILESTONE}`);
     await expect(reports).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByText("NAP-104")).toBeHidden();
     await expect(page.getByText("NAP-101")).toBeVisible();
     await expect(visible).toHaveCount(
-      NAP_TIME.length - rowsHiddenBy("Sample app v1: Reports"),
+      NAP_TIME.length - rowsHiddenBy(NAP_TIME_MILESTONE),
     );
     await expect(page.locator("tr.total td").nth(8)).toHaveText("€47.43");
     await page.reload();

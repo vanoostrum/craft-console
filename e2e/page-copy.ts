@@ -27,3 +27,15 @@ export const NO_CRAFT_TIME = "no craft time";
 
 /** The text of the line that no page shows: when the app read the data. */
 export const READ_AT = "Read at";
+
+/** The text that no page shows for a number it could not compute. */
+export const NOT_A_NUMBER = "NaN";
+
+/** The start of the note a page shows when a model is not in the price table. */
+export const MISSING_COST_START = "* Some cost is missing";
+
+/** The milestone row of the NapTime project page, with a fold button. */
+export const NAP_TIME_MILESTONE = "Sample app v1: Reports";
+
+/** The plan row of the NapTime project page, with a fold button. */
+export const NAP_TIME_PLAN = "Plan: Sample app v1";
