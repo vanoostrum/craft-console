@@ -5,6 +5,12 @@ import {
   expectTopBar,
   MISSING_COST_NOTE,
 } from "./page-frame";
+import {
+  NO_REPOSITORY,
+  SHADE_BY_COST,
+  SHADE_BY_TIME,
+  TOTAL,
+} from "./page-copy";
 
 /**
  * The project pages on the fixtures, with CONSOLE_NOW=2026-11-22T12:00:00Z.
@@ -164,7 +170,7 @@ const NAP_TIME: Row[] = [
   ],
   [
     "total",
-    "Total",
+    TOTAL,
     [
       "€6.70 35m",
       "€15.09 1h36m",
@@ -235,7 +241,7 @@ const CRAFT: Row[] = [
   ],
   [
     "total",
-    "Total",
+    TOTAL,
     ["·", "€8.55", "·", "€1.31", "€2.51", "·", "·"],
     ["€12.37", "—", "—"],
   ],
@@ -250,7 +256,7 @@ const NO_REPO: Row[] = [
   ],
   [
     "total",
-    "Total",
+    TOTAL,
     ["·", "·", "·", "·", "·", "·", "€3.72 13m"],
     ["€3.72", "13m", "2h20m"],
   ],
@@ -323,7 +329,7 @@ test.describe("Projects overview links", () => {
         "NapTime",
         "NapTime",
         "vanoostrum/sandbox",
-        "No repository",
+        NO_REPOSITORY,
       ]);
       const hrefs = await links.evaluateAll((as) =>
         as.map((a) => a.getAttribute("href")),
@@ -351,7 +357,7 @@ test.describe("Projects overview links", () => {
       "shade = craft time",
     );
     await page.goto("/");
-    await page.getByRole("link", { name: "No repository" }).click();
+    await page.getByRole("link", { name: NO_REPOSITORY }).click();
     await expect(page).toHaveURL(/\/projects\/no-repo$/);
   });
 });
@@ -363,7 +369,11 @@ test.describe("Project page", () => {
     await page.goto("/projects/vanoostrum/nap-time");
     await expect(page).toHaveTitle("NapTime · Craft Console");
     await expectTopBar(page, "Projects");
-    await expectShadeSwitch(page, "/projects/vanoostrum/nap-time", "€ cost");
+    await expectShadeSwitch(
+      page,
+      "/projects/vanoostrum/nap-time",
+      SHADE_BY_COST,
+    );
     await expect(page.locator(".crumbs")).toHaveText("Projects / NapTime");
     await expect(
       page.locator(".crumbs").getByRole("link", { name: "Projects" }),
@@ -429,7 +439,7 @@ test.describe("Project page", () => {
     await page.goto("/projects/vanoostrum/nap-time");
     await page
       .getByRole("group", { name: "Shade by" })
-      .getByRole("link", { name: "craft time" })
+      .getByRole("link", { name: SHADE_BY_TIME })
       .click();
     await expect(page).toHaveURL(
       /\/projects\/vanoostrum\/nap-time\?shade=time$/,
@@ -440,7 +450,7 @@ test.describe("Project page", () => {
     await expectShadeSwitch(
       page,
       "/projects/vanoostrum/nap-time",
-      "craft time",
+      SHADE_BY_TIME,
     );
     const steps = await page.locator("tbody tr").evaluateAll((trs) =>
       trs.map((tr) =>
@@ -471,7 +481,7 @@ test.describe("Project page", () => {
     await page.goto("/projects/vanoostrum/nap-time?shade=time");
     await page
       .getByRole("group", { name: "Shade by" })
-      .getByRole("link", { name: "€ cost" })
+      .getByRole("link", { name: SHADE_BY_COST })
       .click();
     await expect(page).toHaveURL(/\/projects\/vanoostrum\/nap-time$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
@@ -526,7 +536,7 @@ test.describe("Project page", () => {
     await page.goto("/projects/no-repo");
     await expect(page).toHaveTitle("No repository · Craft Console");
     await expectTopBar(page, "Projects");
-    await expectShadeSwitch(page, "/projects/no-repo", "€ cost");
+    await expectShadeSwitch(page, "/projects/no-repo", SHADE_BY_COST);
     await expect(page.locator(".crumbs")).toHaveText(
       "Projects / No repository",
     );

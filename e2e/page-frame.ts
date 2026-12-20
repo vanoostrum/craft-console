@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { READ_AT, SHADE_BY_COST, SHADE_BY_TIME } from "./page-copy";
 
 // The checks of the page frame that the page tests share: the top bar, the
 // Shade by switch, the missing "Read at" line, and the missing-cost note.
@@ -35,15 +36,14 @@ export async function expectTopBar(
 export async function expectShadeSwitch(
   page: Page,
   path: string,
-  current: "€ cost" | "craft time",
+  current: typeof SHADE_BY_COST | typeof SHADE_BY_TIME,
 ) {
   const toggle = page.getByRole("group", { name: "Shade by" });
-  await expect(toggle.getByRole("link", { name: "€ cost" })).toHaveAttribute(
-    "href",
-    path,
-  );
   await expect(
-    toggle.getByRole("link", { name: "craft time" }),
+    toggle.getByRole("link", { name: SHADE_BY_COST }),
+  ).toHaveAttribute("href", path);
+  await expect(
+    toggle.getByRole("link", { name: SHADE_BY_TIME }),
   ).toHaveAttribute("href", `${path}?shade=time`);
   await expect(toggle.locator('[aria-current="true"]')).toHaveText(current);
 }
@@ -51,5 +51,5 @@ export async function expectShadeSwitch(
 /** No page shows when the app read the data. */
 export async function expectNoReadAt(page: Page) {
   await expect(page.locator(".read-at")).toHaveCount(0);
-  await expect(page.locator("body")).not.toContainText("Read at");
+  await expect(page.locator("body")).not.toContainText(READ_AT);
 }

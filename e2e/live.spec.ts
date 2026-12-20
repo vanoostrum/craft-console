@@ -3,6 +3,7 @@ import { freePort } from "./app-server";
 import { scenario, session, ticket, withFiles } from "./live-stub";
 import { liveTest } from "./live-test";
 import { expectNoReadAt } from "./page-frame";
+import { NO_COST, NO_REPOSITORY, TOTAL } from "./page-copy";
 
 // The Projects page on CONSOLE_DATA=live, against a local stub of the bucket
 // and Linear. Each test gets its own stub and starts its own app, so each
@@ -38,7 +39,7 @@ const DEFAULT = {
 const DEFAULT_ROWS = [
   ["vanoostrum/alpha", "3", "3"],
   ["vanoostrum/beta", "1", "1"],
-  ["No repository", "1", "0"],
+  [NO_REPOSITORY, "1", "0"],
 ];
 
 const test = liveTest(DEFAULT);
@@ -100,7 +101,7 @@ test("lists each repository with sessions from the bucket and tickets from Linea
     /^(≈ €\d+|—)$/,
     "",
   ]);
-  await expect(alpha.locator(".mix")).toHaveAttribute("title", "no cost");
+  await expect(alpha.locator(".mix")).toHaveAttribute("title", NO_COST);
   await expect(page.locator("main").getByRole("status")).toHaveCount(0);
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
 });
@@ -508,7 +509,7 @@ test.describe("project page", () => {
     // Stub sessions have no segments: the grid has only Total.
     const total = page.locator("table.grid tbody tr");
     await expect(total).toHaveCount(1);
-    await expect(total.locator("td").first()).toHaveText("Total");
+    await expect(total.locator("td").first()).toHaveText(TOTAL);
     await expect(total.locator("td.tot")).toHaveText(["€0.00", "—"]);
     await expect(page.locator("main").getByRole("status")).toHaveCount(0);
   });

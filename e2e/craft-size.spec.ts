@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { SHADE_BY_TIME } from "./page-copy";
 
 // The Craft size panel of the Craft versions page on the fixtures. The
 // release metrics are in src/fixtures/releases/: eleven releases, 2.0.0 to
@@ -218,7 +219,7 @@ test("Show charts the picked skill and keeps the shade", async ({ page }) => {
   await expect(skill.locator("line.dot")).toHaveCount(8);
   await expect(
     page.getByRole("group", { name: "Shade by" }).getByRole("link", {
-      name: "craft time",
+      name: SHADE_BY_TIME,
     }),
   ).toHaveAttribute("aria-current", "true");
 });
@@ -259,7 +260,7 @@ test("a Shade by link goes to the other shade with the first skill", async ({
   ]);
   await page
     .getByRole("group", { name: "Shade by" })
-    .getByRole("link", { name: "craft time" })
+    .getByRole("link", { name: SHADE_BY_TIME })
     .click();
   await expect(page).toHaveURL(/\/versions\?shade=time$/);
   await expectPicker(page, "rules");

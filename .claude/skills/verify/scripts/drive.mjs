@@ -12,6 +12,15 @@ import { EUR_PER_USD, PRICES } from "../../../../src/lib/prices.ts";
 import { DEFAULT_MAX_PLAN_EUR } from "../../../../src/lib/console-data.ts";
 import { noPageScroll, PLATFORMS } from "../../../../tests/design/checks.ts";
 import { openGalleryPage } from "../../../../tests/design/gallery.ts";
+import {
+  NO_COST,
+  NO_CRAFT_TIME,
+  NO_REPOSITORY,
+  SHADE_BY_COST,
+  SHADE_BY_TIME,
+  TOTAL,
+  UNKNOWN_VERSION,
+} from "../../../../e2e/page-copy.ts";
 import { readAtLines } from "./page-checks.mjs";
 
 const [base, evidence] = process.argv.slice(2);
@@ -199,7 +208,7 @@ function expectedRows() {
   // Mirrors the project name in src/lib/projects.ts: the Linear project of
   // most of its tickets, else the repository.
   const nameOf = (g) => {
-    if (g.repo === "no-repo") return "No repository";
+    if (g.repo === "no-repo") return NO_REPOSITORY;
     const counts = new Map();
     for (const k of g.keys) {
       const project = known.get(k).project;
@@ -255,8 +264,8 @@ function expectedRows() {
       ],
       repo: g.repo,
       sessions: String(g.sessions),
-      cost: title(g.phaseCost, "no cost"),
-      time: title(g.phaseWork, "no craft time"),
+      cost: title(g.phaseCost, NO_COST),
+      time: title(g.phaseWork, NO_CRAFT_TIME),
     };
   });
 }
@@ -293,7 +302,7 @@ async function checkShadeLink(tab, page, shade, log) {
     .locator('[aria-labelledby="shade-label"] [aria-current="true"]')
     .allTextContents();
   log.push(`Shade by current: ${JSON.stringify(current)}`);
-  const want = shade === "cost" ? "€ cost" : "craft time";
+  const want = shade === "cost" ? SHADE_BY_COST : SHADE_BY_TIME;
   if (JSON.stringify(current) !== JSON.stringify([want]))
     failures.push(`${page.path} has the wrong Shade by link current`);
 }
@@ -311,14 +320,14 @@ async function checkVersions(tab, page, platform, log) {
   );
   log.push(`version rows:\n${rows.map((r) => r.join(" | ")).join("\n")}`);
   const names = rows.map((r) => r[0]);
-  const known = names.filter((n) => n !== "Unknown version");
+  const known = names.filter((n) => n !== UNKNOWN_VERSION);
   const parse = (v) => v.split(".").map(Number);
   const sorted = [...known].sort((a, b) => {
     const [x, y] = [parse(a), parse(b)];
     return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
   });
-  const want = names.includes("Unknown version")
-    ? [...sorted, "Unknown version"]
+  const want = names.includes(UNKNOWN_VERSION)
+    ? [...sorted, UNKNOWN_VERSION]
     : sorted;
   if (
     known.length === 0 ||
@@ -329,7 +338,7 @@ async function checkVersions(tab, page, platform, log) {
       `${page.path} versions are not newest first with Unknown version last on ${platform}`,
     );
   const unknownShaded = rows
-    .filter((r) => r[0] === "Unknown version")
+    .filter((r) => r[0] === UNKNOWN_VERSION)
     .some((r) => r.some((cell) => / \[c[1-5]\]$/.test(cell)));
   if (unknownShaded)
     failures.push(`${page.path} shades the Unknown version row`);
@@ -502,7 +511,7 @@ const NAP_TIME_ORDER = [
   "NAP-111",
   "NAP-112",
   "No",
-  "Total",
+  TOTAL,
 ];
 
 /** A project page: its Total and tiles equal its overview row, and its rows are in grouping order. */
@@ -526,7 +535,7 @@ async function checkProjectPage(tab, page, platform, log) {
     `Total: ${JSON.stringify(total.slice(8))}, overview row: ${JSON.stringify(want)}`,
   );
   if (
-    total[0] !== "Total" ||
+    total[0] !== TOTAL ||
     JSON.stringify(total.slice(8)) !== JSON.stringify(want)
   )
     failures.push(
