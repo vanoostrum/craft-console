@@ -7,6 +7,7 @@ import {
   presentTrackedFiles,
 } from "../../scripts/metric-report/tool-runs.ts";
 import { repoText, ROOT, section } from "./repo-text";
+import { commitTestRepo } from "./test-repo";
 
 // The craft-only line of craft 3, as the craft README "Upgrade to 3.0" gives it.
 const CRAFT_ONLY_LINE =
@@ -28,18 +29,7 @@ const repoWith = (files: Record<string, string>, deleted: string[] = []) => {
     writeFileSync(join(dir, path), text);
   git(dir, "init", "--quiet");
   git(dir, "add", "-A");
-  git(
-    dir,
-    "-c",
-    "user.name=Test",
-    "-c",
-    "user.email=test@example.com",
-    "commit",
-    "--quiet",
-    "--no-gpg-sign",
-    "-m",
-    "files",
-  );
+  commitTestRepo(dir, "files");
   for (const path of deleted) unlinkSync(join(dir, path));
   return dir;
 };
