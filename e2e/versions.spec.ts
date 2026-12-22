@@ -1,11 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expectNoReadAt, expectShadeSwitch, expectTopBar } from "./page-frame";
 import {
-  expectNoReadAt,
-  expectShadeSwitch,
-  expectTopBar,
   MISSING_COST_NOTE,
-} from "./page-frame";
-import {
   NOT_A_NUMBER,
   SHADE_BY_COST,
   SHADE_BY_TIME,

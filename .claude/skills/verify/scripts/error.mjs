@@ -9,13 +9,12 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { noPageScroll, PLATFORMS } from "../../../../tests/design/checks.ts";
 import { openGalleryPage } from "../../../../tests/design/gallery.ts";
+import { ERROR_MARKER, startErrorApp } from "../../../../e2e/app-server.ts";
 import {
   ERROR_HEADING,
-  ERROR_MARKER,
   ERROR_NOTICE,
   ERROR_TITLE,
-  startErrorApp,
-} from "../../../../e2e/app-server.ts";
+} from "../../../../e2e/page-copy.ts";
 
 const [evidence] = process.argv.slice(2);
 const dir = join(evidence, "error");

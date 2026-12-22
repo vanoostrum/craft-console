@@ -1,13 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import { ERROR_MARKER, startErrorApp, type App } from "./app-server";
 import {
   ERROR_HEADING,
   ERROR_LEAD,
-  ERROR_MARKER,
   ERROR_NOTICE,
   ERROR_TITLE,
-  startErrorApp,
-  type App,
-} from "./app-server";
+} from "./page-copy";
 import { expectTopBar } from "./page-frame";
 
 // The error page, on an app whose CONSOLE_MAX_PLAN_EUR is wrong, so that every

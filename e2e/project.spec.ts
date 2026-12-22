@@ -1,11 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { noPageScroll, PLATFORMS } from "../tests/design/checks";
+import { expectShadeSwitch, expectTopBar } from "./page-frame";
 import {
-  expectShadeSwitch,
-  expectTopBar,
   MISSING_COST_NOTE,
-} from "./page-frame";
-import {
   NAP_TIME_MILESTONE,
   NAP_TIME_PLAN,
   NO_REPOSITORY,
