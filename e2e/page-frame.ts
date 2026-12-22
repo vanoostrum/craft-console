@@ -1,17 +1,9 @@
 import { expect, type Page } from "@playwright/test";
-import {
-  MISSING_COST_START,
-  READ_AT,
-  SHADE_BY_COST,
-  SHADE_BY_TIME,
-} from "./page-copy";
+import { READ_AT, SHADE_BY_COST, SHADE_BY_TIME } from "./page-copy";
 
 // The checks of the page frame that the page tests share: the top bar, the
-// Shade by switch, the missing "Read at" line, and the missing-cost note.
+// Shade by switch, and the missing "Read at" line.
 // Expected values are written by hand, not imported from `src/`.
-
-/** The note a page shows when the fixtures use a model that the price table lacks. */
-export const MISSING_COST_NOTE = `${MISSING_COST_START}: claude-opus-6 is not in the price table. Its tokens are left out of the cost.`;
 
 /**
  * The logo, both tabs with their hrefs, and `current` as the one current tab,

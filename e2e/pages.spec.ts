@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { noPageScroll, PLATFORMS } from "../tests/design/checks";
-import { expectNoReadAt, expectTopBar, MISSING_COST_NOTE } from "./page-frame";
+import { expectNoReadAt, expectTopBar } from "./page-frame";
 import {
+  MISSING_COST_NOTE,
   NO_COST,
   NO_CRAFT_TIME,
   NO_REPOSITORY,
